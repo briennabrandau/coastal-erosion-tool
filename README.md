@@ -1,0 +1,62 @@
+# Coastal Erosion Decision Tool
+
+Helps a California coastal community decide whether to **wait, build a rock revetment, build a concrete seawall, or plan a managed retreat**, and when to start, by comparing what each option costs from 2026 to 2100 in today's dollars.
+
+## How it works
+
+1. **Describe a stretch of coast** in a spreadsheet (copy `areas/BLANK_Area_Template.xlsx`): home addresses and values, plus a few local numbers like the length of the beach.
+2. **Measure** (`geo.py`): each address is looked up on a map and measured against USGS shorelines from 1998/2002 and 2016, giving its distance from the shore and how fast the coast is moving at that home. On bluffs, add each building's distance to the cliff edge if you can; it's far more accurate (see the backtest below). Each home uses its own erosion rate; a blank, zero or negative rate falls back to the area's rate.
+   - **Armored areas** (behind a seawall or revetment): leave the per-home rates blank. The wall holds the waterline in place, so measured rates don't show how fast erosion would go if the wall failed. Use the area rate as an "if the wall fails" rate and set `erosion_starts` to the year the wall is expected to fail.
+3. **Cost the options** (`engine.py`): for every year to 2100, the engine adds up
+   - **Waiting:** homes, streets and pipes lost as erosion reaches them, plus storm repairs to any old seawall
+   - **Rock revetment / concrete seawall:** building and rebuilding the wall every 20 years, plus the beach lost in front of it
+   - **Managed retreat:** buying out homes 10 years before erosion arrives, moving the street and pipes, removing old armor
+
+   Each year's cost is converted to today's dollars (3% discount rate) and summed.
+4. **Recommend:** the cheapest action (armor or retreat), whether it beats waiting, and the year to start planning. A sensitivity test shows which assumptions would change the answer.
+
+## Use it
+
+- **Web app:** `streamlit run app.py`, then open the link it prints. Pick an example area or upload your own spreadsheet; the app checks it, can fill in missing distances from the addresses, and lets you download a one-page report.
+- **Tests:** `python -m pytest tests`
+- **Backtest:** `python backtest.py`
+
+## How accurate is it? (backtest)
+
+Pretend it's 1998. The best published erosion rate for the Esplanade bluffs was **1.5–2 ft/yr** (146-year average, USGS). Using that, you'd have predicted the coast would move about 27–36 ft by 2016. The USGS shorelines show it actually moved **33–104 ft** at the 15 Esplanade homes: a median of **1.8x to 2.4x** as far as predicted.
+
+What this means:
+- Old long-term averages (including the 1.5–2.4 ft/yr in the city's 2018 study) **understate** recent erosion. That's why this tool uses the most recent measured rates.
+- Erosion comes in bursts (the 1998 and 2016 El Niño winters), so treat every year as an estimate. The sensitivity test includes **"Erosion 2x faster"** for this reason.
+- **Cliff edge vs. waterline:** at 310 Esplanade (condemned in 2016), the building sat about **38 ft from the cliff edge** but **~220 ft from the waterline**. Measuring to the waterline, even a perfect erosion rate would have predicted loss around 2047, about 30 years late. So for bluff-top homes, fill in **Distance to cliff edge (ft)** (measured in Google Maps from the building to the cliff edge). When it's filled in, the tool uses it instead of the shoreline distance, counting from today. The same goes for the street: the optional `street_cliff_distance_ft` setting.
+- **Effect at Esplanade:** with cliff-edge distances, The Bluffs is reached around 2034 and the front of OceanAire around 2037 (instead of 2041 and 2084), and the answer changes from "wait and monitor" to **rock revetment, start planning now**. It holds in 10 of 11 sensitivity tests.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `app.py` | The web app |
+| `engine.py` | The cost model: loads an area, runs the comparison, recommendation, losses by decade, sensitivity test |
+| `validate.py` | Checks a spreadsheet before it runs and explains any problems in plain language |
+| `report.py` | Charts and the downloadable one-page report |
+| `backtest.py` | Tests the erosion-rate assumption against what happened 1998–2016 |
+| `geo.py` | Address lookup and shoreline measuring for the whole California coast |
+| `areas/` | One spreadsheet per stretch of coast, plus a blank template |
+| `shorelines/` | USGS shoreline files, one folder per region and year (e.g. `CenCal_1998_shoreline/`) |
+| `tests/` | Automatic checks that the math and known results haven't changed |
+
+## Test areas
+
+| Area | Recommendation | Real-world check |
+|---|---|---|
+| Esplanade, Pacifica | Rock revetment, start planning now (cheaper than waiting from 2034) | City's 2018 study also favored armoring here, and the city is now armoring the bluff at 310–330 Esplanade |
+| Beach Blvd, Pacifica | Wait and monitor; managed retreat as fallback, plan by 2039 | City's 2018 study also favored retreat over armoring here |
+| Broad Beach, Malibu | Rock revetment, plan by 2032 | Homeowners built a rock revetment |
+
+## Data sources
+
+- Shorelines: Barnard, Smith & Foxgrover (2020), *California shorelines and shoreline change data, 1998–2016*, USGS, https://doi.org/10.5066/P91QSGXF
+- Unit costs, sea-level scenarios and exposed assets: City of Pacifica, *Sea-Level Rise Vulnerability Assessment* and *Adaptation Plan* (ESA, 2018)
+- Property values: Realtor.com estimates (see each area's Source column)
+- Historical bluff retreat rate: Hapke et al., *Sea-cliff erosion at Pacifica, California, caused by 1997–98 El Niño storms*, USGS publication 70033640
+- Address lookup: ArcGIS World Geocoder, with OpenStreetMap as a backup
