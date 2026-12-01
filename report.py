@@ -16,24 +16,37 @@ from engine import OPTIONS
 # One fixed color per option, so an option looks the same in every chart
 COLORS = dict(zip(OPTIONS, ['#257de0', '#f47230', '#00b894', '#f2a600']))
 TEXT, MUTED, GRID = '#191919', '#666666', '#e5e5e5'
+# Dark version for the web app: same hues, steps that read on a dark background
+DARK_COLORS = dict(zip(OPTIONS, ['#338ced', '#e76624', '#00a888', '#d28e05']))
+DARK_INK = ('#e4edf6', '#8199b0', '#17304a')   # text, muted, grid
 
 
-def _style(ax):
+def _ink(dark):
+    """(series colors, text, muted, grid) for a light or dark background."""
+    return (DARK_COLORS, *DARK_INK) if dark else (COLORS, TEXT, MUTED, GRID)
+
+
+def _style(ax, dark=False):
+    _, _, muted, grid = _ink(dark)
     for side in ['top', 'right', 'left']:
         ax.spines[side].set_visible(False)
-    ax.spines['bottom'].set_color(MUTED)
-    ax.tick_params(colors=MUTED, length=0)
-    ax.grid(axis='y', color=GRID, linewidth=0.8)
+    ax.spines['bottom'].set_color(muted)
+    ax.tick_params(colors=muted, length=0)
+    ax.grid(axis='y', color=grid, linewidth=0.8)
     ax.set_axisbelow(True)
+    ax.set_facecolor('none')
 
 
-def cost_chart(result):
-    """Running total of each option's cost in today's dollars, 2026 -> 2100."""
+def cost_chart(result, small=False, dark=False):
+    """Running total of each option's cost in today's dollars, 2026 -> 2100.
+    small=True draws a compact version (no legend); dark=True for a dark background."""
+    colors, TEXT, MUTED, _ = _ink(dark)
     cumulative = result['cumulative'] / 1e6
-    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
-    _style(ax)
+    fig, ax = plt.subplots(figsize=(5.2, 2.8) if small else (8, 4.2), dpi=150)
+    fig.patch.set_alpha(0)
+    _style(ax, dark)
     for option in OPTIONS:
-        ax.plot(cumulative.index, cumulative[option], color=COLORS[option], linewidth=2, label=option)
+        ax.plot(cumulative.index, cumulative[option], color=colors[option], linewidth=2, label=option)
     # End-of-line labels, nudged apart so close totals don't print on top of each other
     ends = cumulative.iloc[-1].sort_values()
     min_gap = (ends.max() - min(ends.min(), 0)) * 0.06 or 1
@@ -42,24 +55,29 @@ def cost_chart(result):
         label_y.append(max(value, label_y[-1] + min_gap) if label_y else value)
     for (option, value), y in zip(ends.items(), label_y):
         ax.annotate(f"{option}  ${value:,.0f}M", (cumulative.index[-1], value), xytext=(8, y),
-                    textcoords=('offset points', 'data'), va='center', fontsize=8, color=TEXT)
+                    textcoords=('offset points', 'data'), va='center', fontsize=7 if small else 8,
+                    color=TEXT)
     if result['tipping']:
         ax.axvline(result['tipping'], color=MUTED, linestyle=':', linewidth=1)
         ax.text(result['tipping'], ax.get_ylim()[1], f" acting cheaper from {result['tipping']}",
-                fontsize=8, color=MUTED, va='top')
-    ax.set_ylabel("Total cost so far ($M, today's dollars)", color=MUTED, fontsize=9)
-    ax.legend(frameon=False, fontsize=8, loc='upper left')
+                fontsize=7 if small else 8, color=MUTED, va='top')
+    ax.set_ylabel("Total cost so far ($M, today's dollars)", color=MUTED, fontsize=7 if small else 9)
+    if not small:
+        ax.legend(frameon=False, fontsize=8, loc='upper left', labelcolor=TEXT)
     ax.set_xlim(cumulative.index[0], cumulative.index[-1])
-    fig.subplots_adjust(right=0.72)
+    ax.tick_params(labelsize=7 if small else 9)
+    fig.subplots_adjust(right=0.66 if small else 0.72)
     return fig
 
 
-def losses_chart(at_risk):
+def losses_chart(at_risk, dark=False):
     """Value lost in each decade if nothing is done."""
+    colors, TEXT, MUTED, _ = _ink(dark)
     by_decade = at_risk.groupby('Decade')['Value ($)'].sum() / 1e6
     fig, ax = plt.subplots(figsize=(8, 3), dpi=150)
-    _style(ax)
-    ax.bar(by_decade.index, by_decade.values, color=COLORS['Do nothing'], width=0.6)
+    fig.patch.set_alpha(0)
+    _style(ax, dark)
+    ax.bar(by_decade.index, by_decade.values, color=colors['Do nothing'], width=0.6)
     for x, v in zip(by_decade.index, by_decade.values):
         ax.text(x, v, f"${v:,.1f}M", ha='center', va='bottom', fontsize=8, color=TEXT)
     ax.set_ylabel("Value lost ($M, not discounted)", color=MUTED, fontsize=9)

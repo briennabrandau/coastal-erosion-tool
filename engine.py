@@ -187,13 +187,15 @@ def at_risk_by_decade(props, s):
 
 
 def sensitivity(props, base):
+    factor = base.get('erosion_factor', 1.0)
     tests = {
         'Base case': {},
         'Low sea-level rise': scenario('Low'),
         'High sea-level rise': scenario('High'),
-        'Erosion 20% slower': {'erosion_factor': 0.8},
-        'Erosion 40% slower': {'erosion_factor': 0.6},
-        'Erosion 2x faster': {'erosion_factor': 2.0},   # backtest: 1998-2016 ran ~2x the old rate
+        # relative to whatever erosion speed is set now (1.0 unless a slider changed it)
+        'Erosion 20% slower': {'erosion_factor': factor * 0.8},
+        'Erosion 40% slower': {'erosion_factor': factor * 0.6},
+        'Erosion 2x faster': {'erosion_factor': factor * 2.0},   # backtest: 1998-2016 ran ~2x the old rate
         'Beach worth $10/visit': {'value_per_visit': 10},
         'Beach not counted ($0)': {'value_per_visit': 0},
         'All costs 50% lower': scale_costs(base, 0.5),

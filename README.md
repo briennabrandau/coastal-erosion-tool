@@ -17,7 +17,8 @@ Helps a California coastal community decide whether to **wait, build a rock reve
 
 ## Use it
 
-- **Web app:** `streamlit run app.py`, then open the link it prints. Pick an example area or upload your own spreadsheet; the app checks it, can fill in missing distances from the addresses, and lets you download a one-page report.
+- **Web app:** `streamlit run app.py`. The home page explains the tool; **Get started** opens it on Broad Beach (Malibu) with an optional walkthrough. Every assumption is a slider, and **Your own area** lets you type in addresses and values and measure them on the page, no spreadsheet needed.
+- **Spreadsheets** (`areas/`): the three test areas, plus a blank template for working in Python or Colab. `validate.py` checks one and explains any problems.
 - **Tests:** `python -m pytest tests`
 - **Backtest:** `python backtest.py`
 
@@ -35,7 +36,9 @@ What this means:
 
 | File | What it does |
 |---|---|
-| `app.py` | The web app |
+| `app.py` | The web app (home page, tool, sliders, demo) |
+| `style.css`, `assets/` | The web app's look: colors, layout, ocean photo, fonts (Sora and Inter, free under the SIL Open Font License) |
+| `.streamlit/config.toml` | Dark theme for the app's built-in controls |
 | `engine.py` | The cost model: loads an area, runs the comparison, recommendation, losses by decade, sensitivity test |
 | `validate.py` | Checks a spreadsheet before it runs and explains any problems in plain language |
 | `report.py` | Charts and the downloadable one-page report |

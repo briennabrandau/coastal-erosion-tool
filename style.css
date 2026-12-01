@@ -1,0 +1,114 @@
+/* Look and feel for the web app: deep blue, sleek, sharp corners.
+   app.py adds the fonts (Sora for headings, Inter for text, bundled in assets/fonts) and --beach (hero picture). */
+
+:root {
+  --bg: #050d17;
+  --panel: #0a1726;
+  --panel-2: #0f2033;
+  --line: #17304a;
+  --text: #e4edf6;
+  --muted: #8199b0;
+  --accent: #5cc8ff;   /* ice blue, used sparingly */
+  --radius: 4px;
+}
+
+/* ---- Whole app ---- */
+.stApp { background: radial-gradient(1200px 600px at 80% -10%, #0c2540 0%, rgba(5,13,23,0) 60%), var(--bg); }
+html, body, .stMarkdown, p, li, label { font-family: 'Inter', sans-serif; color: var(--text); }
+h1, h2, h3 { font-family: 'Sora', 'Inter', sans-serif !important; font-weight: 600 !important; letter-spacing: -0.03em; color: #fff; }
+header[data-testid="stHeader"] { background: transparent; }
+[data-testid="stSidebar"], [data-testid="collapsedControl"] { display: none; }
+[data-testid="stElementContainer"]:has(.page-home), [data-testid="stElementContainer"]:has(.page-tool) { display: none; }
+.eyebrow { text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.72rem; font-weight: 600; color: var(--accent); margin-bottom: 0.5rem; }
+.lead { font-size: 1.1rem; line-height: 1.7; color: var(--muted); max-width: 680px; }
+.small { font-size: 0.88rem; line-height: 1.6; color: var(--muted); }
+.section { margin-top: 4rem; }
+
+/* Buttons: solid white primary, outlined secondary, square-ish corners */
+button[data-testid="stBaseButton-primary"] {
+  background: #fff; border: 1px solid #fff; border-radius: var(--radius); padding: 0.55rem 1.4rem; font-weight: 600;
+}
+button[data-testid="stBaseButton-primary"] p { color: #050d17 !important; }
+button[data-testid="stBaseButton-primary"]:hover { background: var(--accent); border-color: var(--accent); }
+button[data-testid="stBaseButton-primary"]:disabled { background: var(--panel-2); border-color: var(--line); }
+button[data-testid="stBaseButton-primary"]:disabled p { color: var(--muted) !important; }
+button[data-testid="stBaseButton-secondary"] {
+  border-radius: var(--radius); border: 1px solid var(--line); background: transparent;
+}
+button[data-testid="stBaseButton-secondary"]:hover { border-color: var(--accent); }
+[data-baseweb="input"], [data-baseweb="base-input"], [data-testid="stNumberInputContainer"],
+[data-testid="stDataFrame"], [data-testid="stExpander"] details, div[role="dialog"],
+[data-testid="stAlert"], [data-testid="stAlertContainer"] { border-radius: var(--radius) !important; }
+
+/* ---- Home: full-screen ocean, then the page scrolls up over it ---- */
+.stApp:has(.page-home) .block-container { max-width: 100%; padding: 0; }
+.stApp:has(.page-home) header[data-testid="stHeader"] { display: none; }
+.stApp:has(.page-home) [data-testid="stMainBlockContainer"] { padding: 0 !important; }
+.stApp:has(.page-home) [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 0; }
+.st-key-hero {
+  position: sticky; top: 0; z-index: 0;
+  height: 100vh !important; min-height: 100vh; flex: none !important;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  padding: 0 8vw !important;
+  background: radial-gradient(ellipse at center, rgba(4, 16, 32, 0.55) 0%, rgba(4, 16, 32, 0.35) 60%, rgba(4, 16, 32, 0.6) 100%),
+              linear-gradient(rgba(14, 64, 120, 0.45), rgba(14, 64, 120, 0.45)),
+              var(--beach) center 40% / cover no-repeat var(--bg);
+  background-blend-mode: normal, color, normal;
+}
+@supports (animation-timeline: scroll()) {   /* fade the picture as you scroll, where supported */
+  .st-key-hero { animation: fade-hero linear both; animation-timeline: scroll(nearest); animation-range: 0 80vh; }
+  @keyframes fade-hero { to { opacity: 0.3; filter: blur(3px); } }
+}
+.st-key-hero [data-testid="stElementContainer"] { width: 100% !important; }
+.st-key-hero [data-testid="stButton"] { display: flex; justify-content: center; }
+.st-key-hero .stMarkdown p, .st-key-hero .stMarkdown div { text-align: center; }
+.st-key-hero h1 { font-size: clamp(3.4rem, 9vw, 8.5rem); font-weight: 700 !important; line-height: 0.95; letter-spacing: -0.045em;
+  margin: 0.4rem 0 1.4rem; text-align: center; color: #fff; text-shadow: 0 4px 60px rgba(30, 120, 220, 0.35); }
+.st-key-hero .tagline { font-family: 'Sora', sans-serif; font-weight: 300; font-size: clamp(1.2rem, 2.1vw, 1.7rem); color: #cfe6ff; margin: 0 0 1rem; letter-spacing: -0.01em; }
+.st-key-hero .lead { color: #a9c0d6; max-width: 540px; margin: 0 auto 1.2rem; }
+.st-key-hero .eyebrow, .st-key-hero .scroll-hint { text-align: center; }
+.st-key-hero button[data-testid="stBaseButton-primary"] { padding: 0.8rem 2rem; font-size: 1.05rem; }
+.scroll-hint { margin-top: 2.5rem; font-size: 0.8rem; color: var(--muted); letter-spacing: 0.08em; }
+
+.st-key-below {
+  position: relative; z-index: 1; margin-top: -14vh; padding: 18vh 8vw 3rem;
+  background: linear-gradient(to bottom, rgba(5, 13, 23, 0) 0, var(--bg) 14vh);
+}
+[class*="st-key-card"] { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.5rem 1.5rem 1rem; }
+[class*="st-key-card"] h3 { font-size: 1.35rem; }
+.footer { margin-top: 4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); font-size: 0.78rem; color: var(--muted); }
+
+/* ---- Tool page ---- */
+.stApp:has(.page-tool) .block-container { max-width: 1240px; padding-top: 1.6rem; }
+.tool-title { font-family: 'Sora', sans-serif; font-weight: 600; letter-spacing: -0.02em; font-size: 1.35rem; padding-top: 0.2rem; text-align: center; color: #fff; }
+[data-testid="stButtonGroup"] button { border-radius: var(--radius) !important; }
+
+.st-key-sliders, .st-key-own, .st-key-details {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.3rem 1.4rem;
+}
+.st-key-result {
+  background: linear-gradient(135deg, #0f2a47 0%, #0a1726 70%); border: 1px solid #1f4266;
+  border-radius: var(--radius); padding: 1.8rem 2rem;
+}
+.st-key-result h2 { font-size: 2.4rem; margin: 0 0 0.3rem; }
+.st-key-result .lead { font-size: 1rem; }
+.st-key-result .holds { margin: 0.9rem 0 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 1.3rem; }
+.stats div { background: #08162a; padding: 0.9rem 1.1rem; }
+.stats b { display: block; font-family: 'Sora', sans-serif; font-weight: 600; letter-spacing: -0.02em; font-size: 1.6rem; color: #fff; }
+.stats span { font-size: 0.8rem; color: var(--muted); }
+
+.st-key-demo { background: #0b2238; border: 1px solid #1f4a72; border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 1.1rem 1.3rem 0.6rem; }
+.st-key-demo h3 { margin: 0 0 0.3rem; font-size: 1.3rem; }
+.st-key-result, .st-key-sliders, .st-key-details { transition: box-shadow 0.3s; }
+
+.stTabs [aria-selected="true"] { color: var(--accent) !important; }
+.stTabs [data-baseweb="tab-highlight"] { background: var(--accent); }
+
+@media (max-width: 760px) {
+  .st-key-hero { padding: 0 1.4rem !important; }
+  .st-key-below { padding: 14vh 1.2rem 2rem; }
+  .stats { grid-template-columns: 1fr; }
+}
+.st-key-hero button[data-testid="stBaseButton-primary"] { width: auto !important; min-width: 220px; }
+.st-key-hero [data-testid="stButton"] > div { width: auto !important; }

@@ -1,7 +1,10 @@
-"""Web app: pick or upload a stretch of coast, see which option is cheapest and when to act.
+"""Web app. Two pages:
+  home - full-screen beach, title and "Get started"; scroll down for what the tool does and why
+  tool - pick an area, move the sliders, see the answer. A Malibu demo is offered on arrival.
 
 Run it with:  streamlit run app.py
 """
+import base64
 import io
 import os
 
@@ -10,19 +13,70 @@ import streamlit as st
 
 import engine
 import report
-from validate import check_area
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AREAS = os.path.join(HERE, 'areas')
 SHORELINES = os.path.join(HERE, 'shorelines')
-TEMPLATE = os.path.join(AREAS, 'BLANK_Area_Template.xlsx')
 EXAMPLES = {
+    'Broad Beach, Malibu': 'Broad_Beach_inputs.xlsx',
     'Esplanade, Pacifica': 'Esplanade_inputs.xlsx',
     'Beach Blvd, Pacifica': 'Beach_Blvd_inputs.xlsx',
-    'Broad Beach, Malibu': 'Broad_Beach_inputs.xlsx',
 }
+DEMO_AREA = 'Broad Beach, Malibu'
+OWN = 'Your own area'
 
-st.set_page_config(page_title='Coastal Erosion Decision Tool', page_icon='🌊', layout='wide')
+# Sliders: (setting, label, min, max, step, shown as)
+# "shown as" converts between the setting and the slider: '%' shows 0.15 as 15.
+SLIDERS = [
+    ('erosion_factor', 'Erosion speed (x the measured rate)', 0.5, 2.5, 0.1, 'x'),
+    ('revetment_per_ft', 'Rock revetment cost ($ per foot)', 2000, 20000, 250, '$'),
+    ('seawall_per_ft', 'Concrete seawall cost ($ per foot)', 5000, 40000, 500, '$'),
+    ('value_per_visit', 'Value of one beach visit ($)', 0, 100, 1, '$'),
+    ('buyout_premium', 'Buyout premium on top of home value (%)', 0, 50, 1, '%'),
+    ('retreat_lead_years', 'Buy homes out this many years early', 0, 30, 1, 'yrs'),
+    ('rebuild_every', 'Walls rebuilt every (years)', 10, 50, 5, 'yrs'),
+    ('discount_rate', 'Discount rate (%)', 0.0, 7.0, 0.5, '%'),
+]
+ADVANCED = [
+    ('infra_cost_per_ft', 'Street + pipes replacement ($ per foot)', 0, 5000, 50, '$'),
+    ('demo_per_sqft', 'Demolition ($ per sq ft)', 0, 60, 1, '$'),
+    ('repair_growth', 'Yearly growth in storm repairs (%)', 0, 15, 1, '%'),
+]
+
+st.set_page_config(page_title='Coastal Erosion Decision Tool', page_icon='🌊',
+                   layout='wide', initial_sidebar_state='collapsed')
+
+
+# ---------- Small helpers ----------
+def html(text):
+    st.markdown(text, unsafe_allow_html=True)
+
+
+def money(amount):
+    """36,029,989 -> '$36M'; smaller amounts stay exact."""
+    return f"${amount / 1e6:,.0f}M" if abs(amount) >= 1e6 else f"${amount:,.0f}"
+
+
+def go(page):
+    st.session_state.page = page
+
+
+def load_style():
+    """Page styles, with the beach picture embedded (a photo at assets/beach.jpg wins over the drawing)."""
+    photo, drawing = os.path.join(HERE, 'assets', 'beach.jpg'), os.path.join(HERE, 'assets', 'beach.svg')
+    path, mime = (photo, 'image/jpeg') if os.path.exists(photo) else (drawing, 'image/svg+xml')
+    with open(path, 'rb') as f:
+        beach = f"data:{mime};base64,{base64.b64encode(f.read()).decode()}"
+    fonts = ''
+    for family, weight, file in [('Sora', 300, 'sora-latin-300'), ('Sora', 600, 'sora-latin-600'),
+                                 ('Sora', 700, 'sora-latin-700'), ('Inter', 400, 'inter-latin-400'),
+                                 ('Inter', 500, 'inter-latin-500'), ('Inter', 600, 'inter-latin-600')]:
+        with open(os.path.join(HERE, 'assets', 'fonts', f'{file}-normal.woff2'), 'rb') as f:
+            data = base64.b64encode(f.read()).decode()
+        fonts += (f"@font-face {{ font-family: '{family}'; font-weight: {weight}; font-display: swap; "
+                  f"src: url(data:font/woff2;base64,{data}) format('woff2'); }}\n")
+    with open(os.path.join(HERE, 'style.css')) as f:
+        html(f"<style>{fonts}:root {{ --beach: url('{beach}'); }}\n{f.read()}</style>")
 
 
 @st.cache_resource(show_spinner='Loading USGS shorelines (first time only)...')
@@ -31,128 +85,287 @@ def shorelines():
     return geo.load_shorelines(SHORELINES)
 
 
-def replace_properties(file_bytes, props):
-    """Return a copy of the spreadsheet with its Properties sheet replaced."""
-    sheets = pd.read_excel(io.BytesIO(file_bytes), sheet_name=None)
-    sheets['Properties'] = props
-    out = io.BytesIO()
-    with pd.ExcelWriter(out, engine='openpyxl') as writer:
-        for name, df in sheets.items():
-            df.to_excel(writer, sheet_name=name, index=False)
-    return out.getvalue()
+def template_settings():
+    """Default settings from the blank template (blank ones come back as NaN)."""
+    table = pd.read_excel(os.path.join(AREAS, 'BLANK_Area_Template.xlsx'), sheet_name='Settings')
+    return dict(zip(table['Setting'], table['Value']))
 
 
-# ---------- Sidebar: choose the area and the scenario ----------
-with st.sidebar:
-    st.header('1. Choose a stretch of coast')
-    choice = st.radio('Area', list(EXAMPLES) + ['Upload my own'], label_visibility='collapsed')
-    if choice == 'Upload my own':
-        with open(TEMPLATE, 'rb') as f:
-            st.download_button('Download the blank template', f, 'BLANK_Area_Template.xlsx')
-        uploaded = st.file_uploader('Upload your filled-in template', type='xlsx')
-        if uploaded is None:
-            st.info('Fill in the template, then upload it here.')
-            st.stop()
-        file_key, file_bytes = uploaded.name, uploaded.getvalue()
-    else:
-        file_key = EXAMPLES[choice]
-        with open(os.path.join(AREAS, file_key), 'rb') as f:
-            file_bytes = f.read()
+# ---------- Home page ----------
+def home():
+    html('<div class="page-home"></div>')
+    with st.container(key='hero'):
+        html("""<div class="eyebrow">California coast · 2026 to 2100</div>
+        <h1>Coastal Erosion<br>Decision Tool</h1>
+        <p class="tagline">Build a wall, move back, or wait?</p>
+        <p class="lead">A free tool that prices every option for a stretch of eroding coast,
+        and tells you which is cheapest and when to start.</p>""")
+        st.button('Get started →', type='primary', on_click=go, args=('tool',))
+        html('<div class="scroll-hint">Scroll to learn more ↓</div>')
 
-    st.header('2. Sea-level scenario')
-    scenario_name = st.radio('Scenario', list(engine.SCENARIO_FACTORS), horizontal=True,
-                             label_visibility='collapsed',
-                             help='Low: erosion continues at measured rates. High: 1.5x faster.')
+    with st.container(key='below'):
+        html("""<div class="eyebrow">What the tool does</div>
+        <h2>It compares four choices, year by year, through 2100</h2>
+        <p class="lead">When erosion is heading toward homes and streets, a town can wait, build a rock
+        revetment, build a concrete seawall, or buy homes out and move back. The tool adds up what each one
+        would cost every year until 2100, in today's dollars, and shows which is cheapest.</p>""")
+        steps = [
+            ('Measure', 'Each home is measured against USGS shoreline surveys from 1998 and 2016: how far it is '
+             'from the coast (or the cliff edge), and how fast the coast is moving there.'),
+            ('Price', 'Homes and streets lost, walls built and rebuilt every 20 years, beach lost in front of '
+             'walls, and buyouts for retreat, all added up year by year.'),
+            ('Decide', 'The cheapest option, the year it starts paying off, the year to start planning, and '
+             'which assumptions would change the answer. Every number is a slider you can move.'),
+        ]
+        for col, (title, text) in zip(st.columns(3), steps):
+            with col.container(key=f'card-{title}'):
+                html(f'<h3>{title}</h3><p class="small">{text}</p>')
 
-# Distances filled in by the address lookup replace the uploaded file for this session
-if st.session_state.get('filled_for') == file_key:
-    file_bytes = st.session_state['filled_bytes']
+        html("""<div class="section"><div class="eyebrow">Why it exists</div>
+        <h2>Coastal towns have to make a very expensive call, often too late</h2>
+        <p class="lead">Much of California's coast is eroding, and the choices are costly and hard to undo.
+        A wall can cost tens of millions and slowly take the beach with it; retreat means buying people's homes.
+        These decisions usually wait for a consultant's study or the next big storm. This tool gives anyone,
+        from a resident to a city council, a clear first answer from public data in minutes, and shows
+        exactly which assumptions it depends on.</p>
+        <p class="small">It was tested on two Pacifica neighborhoods, where it reached the same answers as the
+        city's own 2018 study, and on Malibu's Broad Beach, where homeowners did build a rock revetment.</p></div>""")
+        st.button('Get started →', type='primary', on_click=go, args=('tool',), key='start-2')
+        html("""<div class="footer">Data: USGS California shorelines 1998–2016 · City of Pacifica sea-level rise
+        studies (2018) · California Coastal Commission beach valuation (2015). A student capstone project:
+        estimates, not engineering advice.</div>""")
 
-st.title('🌊 Coastal Erosion Decision Tool')
-st.caption('Compares waiting, rock revetment, concrete seawall and managed retreat '
-           "through 2100, in today's dollars.")
 
-# ---------- Check the spreadsheet ----------
-problems, warnings = check_area(io.BytesIO(file_bytes))
-blank_distances = [p for p in problems if 'Distance (ft) is blank' in p]
-other_problems = [p for p in problems if p not in blank_distances]
-
-if other_problems:
-    st.error('**Fix these in the spreadsheet, then upload it again:**\n\n- ' + '\n- '.join(other_problems))
-    st.stop()
-
-if blank_distances:
-    st.warning(f"{len(blank_distances)} home(s) have no distance yet. The tool can look up each "
-               "address and measure it against the USGS shorelines.")
-    city = st.text_input('City and state for the addresses', placeholder='Pacifica, CA')
-    if st.button('Fill in distances', type='primary', disabled=not city):
-        import geo
-        _, props, _ = engine.load_area(io.BytesIO(file_bytes))
-        bar = st.progress(0.0)
-        props, _, not_found = geo.auto_measure(props, city, shorelines(),
-                                               progress=lambda f, text: bar.progress(f, text))
-        bar.empty()
-        st.session_state['filled_for'] = file_key
-        st.session_state['filled_bytes'] = replace_properties(file_bytes, props)
-        if not_found:
-            st.session_state['not_found'] = not_found
+# ---------- Demo ----------
+@st.dialog('Welcome to the tool')
+def demo_offer():
+    st.write('Want a 30-second walkthrough? The demo uses **Broad Beach in Malibu**: 48 beachfront homes '
+             'where the tool decides between waiting, a wall, and moving back.')
+    left, right = st.columns(2)
+    if left.button('▶ Watch the demo', type='primary', use_container_width=True):
+        start_demo()
         st.rerun()
-    st.stop()
+    if right.button("Skip, I'll explore", use_container_width=True):
+        st.rerun()
 
-if st.session_state.get('filled_for') == file_key:
-    st.success('Distances filled in from the addresses. Download the updated spreadsheet to keep them.')
-    st.download_button('Download updated spreadsheet', file_bytes, f"measured_{file_key}")
-    if st.session_state.get('not_found'):
-        st.warning("Couldn't find: " + ', '.join(st.session_state['not_found']) +
-                   '. Measure these in Google Earth and add them to the spreadsheet.')
 
-if warnings:
-    with st.expander(f'⚠️ {len(warnings)} value(s) look unusual. Worth a second look'):
-        for w in warnings:
-            st.write('- ' + w)
+def start_demo():
+    st.session_state.demo_step = 1
+    st.session_state.area = DEMO_AREA
+    for key in [k for k in st.session_state if k.startswith('slider-')]:
+        del st.session_state[key]   # start the demo from the default numbers
 
-# ---------- Run the engine ----------
-name, props, settings = engine.load_area(io.BytesIO(file_bytes))
-s = {**settings, **engine.scenario(scenario_name)}
-result = engine.run_scenario(props, s)
-at_risk = engine.at_risk_by_decade(props, s)
-sens = engine.sensitivity(props, s)
 
-st.header(name)
-left, right = st.columns([2, 1])
-with left:
-    st.subheader(f"Recommendation: {result['headline']}")
-    st.write(result['detail'])
-with right:
-    st.metric('Start planning by', result['plan_by'])
-    st.metric('First loss if nothing is done', result['first_loss'])
+def demo_steps(name, props, result, flips, tests):
+    total = props['Value ($)'].sum()
+    return [
+        ('This is Broad Beach in Malibu',
+         f"{len(props)} beachfront homes worth about {money(total)} in total. The tool has measured each one "
+         "against USGS shoreline surveys: how far it is from the shore and how fast the coast is moving there."),
+        (f"The answer: {result['headline'].lower()}",
+         f"{result['detail']} The dark panel always shows the current answer."),
+        ('Every assumption is a slider',
+         "Costs, erosion speed, beach value and more are on the left. Move one and the whole answer updates. "
+         "We just set erosion to 0.6x (40% slower than measured). Look at what it does to the answer."),
+        ('How sure is it?',
+         f"The answer holds in {tests - flips} of {tests} what-if tests (see the tabs below the answer). "
+         "Now it's yours: pick an area at the top, or build your own."),
+    ]
 
-st.subheader('Cost of each option over time')
-st.pyplot(report.cost_chart(result))
-totals = result['totals'].rename("Total cost ($, today's dollars)").rename_axis('Option').reset_index()
-st.dataframe(totals, hide_index=True, column_config={
-    "Total cost ($, today's dollars)": st.column_config.NumberColumn(format='$%,.0f')})
 
-st.subheader("What's lost if nothing is done")
-if at_risk.empty:
-    st.write('Nothing is reached by erosion before 2100 in this scenario.')
+def demo_banner(steps):
+    step = st.session_state.demo_step
+    title, text = steps[step - 1]
+    with st.container(key='demo'):
+        html(f'<div class="eyebrow">Demo · step {step} of {len(steps)}</div><h3>{title}</h3><p>{text}</p>')
+        left, right, _ = st.columns([1, 1.4, 3])
+        if step < len(steps):
+            left.button('Next →', type='primary', key='demo-next', on_click=next_demo_step)
+        else:
+            left.button('Finish', type='primary', key='demo-done', on_click=end_demo)
+        right.button('✕ Exit demo', key='demo-exit', on_click=end_demo)
+    # Glow around the part of the page this step talks about
+    target = {2: 'result', 3: 'sliders', 4: 'details'}.get(step)
+    if target:
+        html(f'<style>.st-key-{target} {{ box-shadow: 0 0 0 2px #5cc8ff, 0 0 40px rgba(92,200,255,.35); }}</style>')
+
+
+def next_demo_step():
+    st.session_state.demo_step += 1
+    if st.session_state.demo_step == 3:   # show what one slider does
+        st.session_state[f'slider-erosion_factor-{DEMO_AREA}'] = 0.6
+
+
+def end_demo():
+    st.session_state.demo_step = 0
+    for key in [k for k in st.session_state if k.startswith('slider-')]:
+        del st.session_state[key]
+
+
+# ---------- Sliders ----------
+def slider(setting, label, low, high, step, unit, s, area):
+    value = s.get(setting, 1.0 if setting == 'erosion_factor' else 0.03 if setting == 'discount_rate' else low)
+    shown = value * 100 if unit == '%' else value
+    shown = min(max(shown, low), high)
+    is_int = isinstance(step, int) and unit != 'x'
+    fmt = {'$': '$%d', '%': '%.1f%%' if not is_int else '%d%%', 'x': '%.1fx', 'yrs': '%d yrs'}[unit]
+    picked = st.slider(label, low, high, int(shown) if is_int else float(shown), step,
+                       format=fmt, key=f'slider-{setting}-{area}')
+    return picked / 100 if unit == '%' else picked
+
+
+def assumption_panel(s, area):
+    """Sliders for the main assumptions. Returns the settings with the slider values applied."""
+    s = dict(s)
+    with st.container(key='sliders'):
+        html('<h3>Assumptions</h3><p class="small">Start from local numbers; move any slider to test it.</p>')
+        for setting, label, low, high, step, unit in SLIDERS:
+            s[setting] = slider(setting, label, low, high, step, unit, s, area)
+        with st.expander('More settings'):
+            for setting, label, low, high, step, unit in ADVANCED:
+                s[setting] = slider(setting, label, low, high, step, unit, s, area)
+        if st.button('Reset to defaults', use_container_width=True):
+            for key in [k for k in st.session_state if k.startswith('slider-')]:
+                del st.session_state[key]
+            st.rerun()
+    for key in engine.WHOLE_NUMBER_SETTINGS:
+        s[key] = int(s[key])
+    return s
+
+
+# ---------- Your own area (built on the page, no spreadsheet needed) ----------
+def own_area():
+    """Lets someone describe their own stretch of coast. Returns (name, props, settings) or None."""
+    defaults = template_settings()
+    if 'own_props' not in st.session_state:
+        st.session_state.own_props = pd.DataFrame({
+            'Name': pd.Series(dtype=str), 'Value ($)': pd.Series(dtype=float),
+            engine.CLIFF_COLUMN: pd.Series(dtype=float), 'Distance (ft)': pd.Series(dtype=float),
+            engine.RATE_COLUMN: pd.Series(dtype=float)})
+    with st.container(key='own'):
+        html('<h3>Describe your stretch of coast</h3><p class="small">List the homes, then click Measure to '
+             'look up how far each is from the shore and how fast the coast is moving there.</p>')
+        a, b = st.columns(2)
+        name = a.text_input('Name of the area', value=st.session_state.get('own_name', ''),
+                            placeholder='e.g. Ocean Ave, Carmel')
+        city = b.text_input('City and state', placeholder='e.g. Carmel, CA')
+        st.session_state.own_name = name
+        table = st.data_editor(
+            st.session_state.own_props, num_rows='dynamic', use_container_width=True, key='own-table',
+            column_config={
+                'Name': st.column_config.TextColumn('Street address', required=True),
+                'Value ($)': st.column_config.NumberColumn('Value ($)', format='$%,.0f', min_value=0),
+                engine.CLIFF_COLUMN: st.column_config.NumberColumn(
+                    'Cliff edge (ft, optional)', help='On a bluff: building to cliff edge, measured in Google Maps'),
+                'Distance (ft)': st.column_config.NumberColumn('To shoreline (ft)', disabled=True),
+                engine.RATE_COLUMN: st.column_config.NumberColumn('Erosion (ft/yr)', format='%.2f', disabled=True),
+            })
+        c, d, e = st.columns(3)
+        length = c.number_input('Length of coast (ft)', 0, 100_000, 1000, 100)
+        street = d.number_input('Street to shoreline (ft)', 0, 5000, 200, 10)
+        beach_width = e.number_input('Beach width today (ft)', 0, 2000, 100, 10)
+        visits = c.number_input('Beach visits per year', 0, 10_000_000, 50_000, 1000)
+        starts = d.number_input('Year erosion reaches assets', 2016, 2100, 2016,
+                                help='2016 if it is already eroding; the year an old wall should fail if armored')
+        if e.button('📍 Measure addresses', type='primary', disabled=not city or table.empty,
+                    use_container_width=True):
+            import geo
+            bar = st.progress(0.0)
+            props = table.assign(**{'Square feet': None})
+            props, _, not_found = geo.auto_measure(props, city, shorelines(),
+                                                   progress=lambda f, text: bar.progress(f, text))
+            bar.empty()
+            st.session_state.own_props = props.drop(columns='Square feet')
+            if not_found:
+                st.warning("Couldn't find: " + ', '.join(not_found))
+            st.rerun()
+
+    st.session_state.own_props = table
+    ready = table.dropna(subset=['Value ($)'])
+    ready = ready[ready['Distance (ft)'].notna() | ready[engine.CLIFF_COLUMN].notna()]
+    if not name or ready.empty:
+        st.info('Add at least one home with a value, then click **Measure addresses** to see the answer.')
+        return None
+    rates = ready[engine.RATE_COLUMN][ready[engine.RATE_COLUMN] > 0]
+    area_rate = float(rates.median()) if not rates.empty else 1.0
+    s = {**defaults, 'area_name': name, 'erosion_rate': area_rate, 'erosion_starts': int(starts),
+         'length_ft': length, 'street_distance_ft': street, 'beach_width_ft': beach_width,
+         'beach_erosion_rate': area_rate, 'beach_visits': visits}
+    props = ready.assign(**{'Square feet': None}).reset_index(drop=True)
+    return name, props, s
+
+
+# ---------- Tool page ----------
+def tool():
+    html('<div class="page-tool"></div>')
+    if not st.session_state.get('demo_offered'):
+        st.session_state.demo_offered = True
+        demo_offer()
+
+    top = st.columns([1, 4, 1.3])
+    top[0].button('← Home', on_click=go, args=('home',))
+    top[1].markdown('<div class="tool-title">Coastal Erosion Decision Tool</div>', unsafe_allow_html=True)
+    top[2].button('▶ Watch demo', on_click=start_demo, use_container_width=True)
+
+    area = st.segmented_control('Area', list(EXAMPLES) + [OWN], key='area', default=DEMO_AREA,
+                                label_visibility='collapsed') or DEMO_AREA
+    if area == OWN:
+        loaded = own_area()
+        if loaded is None:
+            return
+        name, props, base = loaded
+    else:
+        name, props, base = engine.load_area(os.path.join(AREAS, EXAMPLES[area]))
+
+    left, right = st.columns([1, 2.3], gap='large')
+    with left:
+        s = assumption_panel(base, area)
+    result = engine.run_scenario(props, s)
+    at_risk = engine.at_risk_by_decade(props, s)
+    sens = engine.sensitivity(props, s)
+    tests = len(sens) - 1
+    flips = int((sens['Answer flips?'] == 'YES').sum())
+
+    with right:
+        if st.session_state.get('demo_step'):
+            demo_banner(demo_steps(name, props, result, flips, tests))
+        if result['act_now']:
+            third = f"<div><b>{money(result['savings'])}</b><span>saved vs. waiting</span></div>"
+        else:
+            gap = result['totals'][result['best_action']] / result['totals']['Do nothing'] - 1
+            third = f"<div><b>{gap:.0%}</b><span>waiting is cheaper than {result['best_action'].lower()}</span></div>"
+        with st.container(key='result'):
+            html(f"""<div class="eyebrow">{name}</div><h2>{result['headline']}</h2>
+            <p class="lead">{result['detail']}</p>
+            <div class="stats"><div><b>{result['plan_by']}</b><span>start planning by</span></div>
+            <div><b>{result['first_loss']}</b><span>first loss if waiting</span></div>{third}</div>
+            <p class="small holds">Holds in {tests - flips} of {tests} what-if tests.</p>""")
+
+        with st.container(key='details'):
+            tabs = st.tabs(['Cost over time', "What's at risk", 'What would change the answer'])
+            with tabs[0]:
+                st.pyplot(report.cost_chart(result, dark=True))
+            with tabs[1]:
+                if at_risk.empty:
+                    st.write('Nothing is reached by erosion before 2100 with these settings.')
+                else:
+                    st.pyplot(report.losses_chart(at_risk, dark=True))
+                    st.dataframe(at_risk.drop(columns='Decade'), hide_index=True, use_container_width=True,
+                                 column_config={'Value ($)': st.column_config.NumberColumn(format='$%,.0f'),
+                                                'Erosion rate (ft/yr)': st.column_config.NumberColumn(format='%.2f')})
+            with tabs[2]:
+                st.caption('Each row reruns everything with one assumption changed. "YES" means the cheapest '
+                           'option changes.')
+                st.dataframe(sens, hide_index=True, use_container_width=True,
+                             column_config={'Cost ($)': st.column_config.NumberColumn(format='$%,.0f')})
+        st.download_button('📄 Download a report of this answer',
+                           report.build_report(name, result, at_risk, sens, 'Custom'),
+                           f"{name} report.html", mime='text/html')
+
+
+# ---------- Route to the current page ----------
+load_style()
+if st.session_state.get('page', 'home') == 'tool':
+    tool()
 else:
-    st.pyplot(report.losses_chart(at_risk))
-    st.dataframe(at_risk.drop(columns='Decade'), hide_index=True, column_config={
-        'Value ($)': st.column_config.NumberColumn(format='$%,.0f'),
-        'Erosion rate (ft/yr)': st.column_config.NumberColumn(format='%.2f')})
-
-st.subheader('Would a different assumption change the answer?')
-st.caption('Each row reruns the whole model with one assumption changed. '
-           '"YES" means the cheapest option changes, so that assumption matters most.')
-st.dataframe(sens, hide_index=True, column_config={
-    'Cost ($)': st.column_config.NumberColumn(format='$%,.0f')})
-
-st.divider()
-html = report.build_report(name, result, at_risk, sens, scenario_name)
-st.download_button('📄 Download the report', html, f"{name} report.html", mime='text/html',
-                   type='primary', help='Opens in any browser. Use Print → Save as PDF for a PDF.')
-
-with st.expander('How the tool works and its limits'):
-    with open(os.path.join(HERE, 'README.md')) as f:
-        st.markdown(f.read())
+    home()
