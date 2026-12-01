@@ -26,8 +26,9 @@ def check_area(file):
     problems, warnings = [], []
     try:
         sheets = pd.read_excel(file, sheet_name=None)
-    except Exception:
-        return ["This isn't a readable Excel file. Start from the blank template (.xlsx)."], []
+    except Exception as error:
+        return [f"This isn't a readable Excel file. Start from the blank template (.xlsx). "
+                f"(Details: {type(error).__name__}: {error})"], []
 
     for sheet in ['Settings', 'Properties']:
         if sheet not in sheets:
