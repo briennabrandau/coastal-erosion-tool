@@ -81,7 +81,13 @@ button[data-testid="stBaseButton-secondary"]:hover { border-color: var(--accent)
 /* ---- Tool page ---- */
 .stApp:has(.page-tool) .block-container { max-width: 1240px; padding-top: 1.6rem; }
 .tool-title { font-family: 'Sora', sans-serif; font-weight: 600; letter-spacing: -0.02em; font-size: 1.35rem; padding-top: 0.2rem; text-align: center; color: #fff; }
+/* Area picker: selected = white with dark text, others = dark with light text */
 [data-testid="stButtonGroup"] button { border-radius: var(--radius) !important; }
+[data-testid="stButtonGroup"] button[aria-checked="false"] { background: var(--panel) !important; border: 1px solid var(--line) !important; }
+[data-testid="stButtonGroup"] button[aria-checked="false"] p { color: #c3d3e2 !important; }
+[data-testid="stButtonGroup"] button[aria-checked="false"]:hover { border-color: var(--accent) !important; }
+[data-testid="stButtonGroup"] button[aria-checked="true"] { background: #ffffff !important; border: 1px solid #ffffff !important; }
+[data-testid="stButtonGroup"] button[aria-checked="true"] p { color: #050d17 !important; font-weight: 600; }
 
 .st-key-sliders, .st-key-own, .st-key-details {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.3rem 1.4rem;

@@ -142,18 +142,17 @@ def demo_offer():
     st.write('Want a 30-second walkthrough? The demo uses **Broad Beach in Malibu**: 48 beachfront homes '
              'where the tool decides between waiting, a wall, and moving back.')
     left, right = st.columns(2)
-    if left.button('▶ Watch the demo', type='primary', use_container_width=True):
+    if left.button('▶ Watch the demo', type='primary', width='stretch'):
         start_demo()
         st.rerun()
-    if right.button("Skip, I'll explore", use_container_width=True):
+    if right.button("Skip, I'll explore", width='stretch'):
         st.rerun()
 
 
 def start_demo():
     st.session_state.demo_step = 1
     st.session_state.area = DEMO_AREA
-    for key in [k for k in st.session_state if k.startswith('slider-')]:
-        del st.session_state[key]   # start the demo from the default numbers
+    reset_sliders()   # start the demo from the default numbers
 
 
 def demo_steps(name, props, result, flips, tests):
@@ -198,19 +197,29 @@ def next_demo_step():
 
 def end_demo():
     st.session_state.demo_step = 0
-    for key in [k for k in st.session_state if k.startswith('slider-')]:
-        del st.session_state[key]
+    reset_sliders()
 
 
 # ---------- Sliders ----------
+# Each slider's value lives in st.session_state under 'slider-<setting>-<area>', and its starting
+# value under st.session_state.slider_defaults. Resetting copies the defaults back, which also
+# moves the slider on screen.
+def reset_sliders():
+    for key, default in st.session_state.get('slider_defaults', {}).items():
+        st.session_state[key] = default
+
+
 def slider(setting, label, low, high, step, unit, s, area):
     value = s.get(setting, 1.0 if setting == 'erosion_factor' else 0.03 if setting == 'discount_rate' else low)
     shown = value * 100 if unit == '%' else value
-    shown = min(max(shown, low), high)
     is_int = isinstance(step, int) and unit != 'x'
+    shown = int(min(max(shown, low), high)) if is_int else float(min(max(shown, low), high))
+    key = f'slider-{setting}-{area}'
+    st.session_state.setdefault('slider_defaults', {})[key] = shown
+    if key not in st.session_state:
+        st.session_state[key] = shown
     fmt = {'$': '$%d', '%': '%.1f%%' if not is_int else '%d%%', 'x': '%.1fx', 'yrs': '%d yrs'}[unit]
-    picked = st.slider(label, low, high, int(shown) if is_int else float(shown), step,
-                       format=fmt, key=f'slider-{setting}-{area}')
+    picked = st.slider(label, low, high, step=step, format=fmt, key=key)
     return picked / 100 if unit == '%' else picked
 
 
@@ -224,10 +233,7 @@ def assumption_panel(s, area):
         with st.expander('More settings'):
             for setting, label, low, high, step, unit in ADVANCED:
                 s[setting] = slider(setting, label, low, high, step, unit, s, area)
-        if st.button('Reset to defaults', use_container_width=True):
-            for key in [k for k in st.session_state if k.startswith('slider-')]:
-                del st.session_state[key]
-            st.rerun()
+        st.button('Reset to defaults', width='stretch', on_click=reset_sliders)
     for key in engine.WHOLE_NUMBER_SETTINGS:
         s[key] = int(s[key])
     return s
@@ -251,7 +257,7 @@ def own_area():
         city = b.text_input('City and state', placeholder='e.g. Carmel, CA')
         st.session_state.own_name = name
         table = st.data_editor(
-            st.session_state.own_props, num_rows='dynamic', use_container_width=True, key='own-table',
+            st.session_state.own_props, num_rows='dynamic', width='stretch', key='own-table',
             column_config={
                 'Name': st.column_config.TextColumn('Street address', required=True),
                 'Value ($)': st.column_config.NumberColumn('Value ($)', format='$%,.0f', min_value=0),
@@ -268,7 +274,7 @@ def own_area():
         starts = d.number_input('Year erosion reaches assets', 2016, 2100, 2016,
                                 help='2016 if it is already eroding; the year an old wall should fail if armored')
         if e.button('📍 Measure addresses', type='primary', disabled=not city or table.empty,
-                    use_container_width=True):
+                    width='stretch'):
             import geo
             bar = st.progress(0.0)
             props = table.assign(**{'Square feet': None})
@@ -305,9 +311,10 @@ def tool():
     top = st.columns([1, 4, 1.3])
     top[0].button('← Home', on_click=go, args=('home',))
     top[1].markdown('<div class="tool-title">Coastal Erosion Decision Tool</div>', unsafe_allow_html=True)
-    top[2].button('▶ Watch demo', on_click=start_demo, use_container_width=True)
+    top[2].button('▶ Watch demo', on_click=start_demo, width='stretch')
 
-    area = st.segmented_control('Area', list(EXAMPLES) + [OWN], key='area', default=DEMO_AREA,
+    st.session_state.setdefault('area', DEMO_AREA)
+    area = st.segmented_control('Area', list(EXAMPLES) + [OWN], key='area',
                                 label_visibility='collapsed') or DEMO_AREA
     if area == OWN:
         loaded = own_area()
@@ -350,13 +357,13 @@ def tool():
                     st.write('Nothing is reached by erosion before 2100 with these settings.')
                 else:
                     st.pyplot(report.losses_chart(at_risk, dark=True))
-                    st.dataframe(at_risk.drop(columns='Decade'), hide_index=True, use_container_width=True,
+                    st.dataframe(at_risk.drop(columns='Decade'), hide_index=True, width='stretch',
                                  column_config={'Value ($)': st.column_config.NumberColumn(format='$%,.0f'),
                                                 'Erosion rate (ft/yr)': st.column_config.NumberColumn(format='%.2f')})
             with tabs[2]:
                 st.caption('Each row reruns everything with one assumption changed. "YES" means the cheapest '
                            'option changes.')
-                st.dataframe(sens, hide_index=True, use_container_width=True,
+                st.dataframe(sens, hide_index=True, width='stretch',
                              column_config={'Cost ($)': st.column_config.NumberColumn(format='$%,.0f')})
         st.download_button('📄 Download a report of this answer',
                            report.build_report(name, result, at_risk, sens, 'Custom'),

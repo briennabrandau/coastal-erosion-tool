@@ -59,8 +59,8 @@ def cost_chart(result, small=False, dark=False):
                     color=TEXT)
     if result['tipping']:
         ax.axvline(result['tipping'], color=MUTED, linestyle=':', linewidth=1)
-        ax.text(result['tipping'], ax.get_ylim()[1], f" acting cheaper from {result['tipping']}",
-                fontsize=7 if small else 8, color=MUTED, va='top')
+        ax.text(result['tipping'], ax.get_ylim()[0], f" acting cheaper from {result['tipping']}",
+                fontsize=7 if small else 8, color=MUTED, va='bottom')
     ax.set_ylabel("Total cost so far ($M, today's dollars)", color=MUTED, fontsize=7 if small else 9)
     if not small:
         ax.legend(frameon=False, fontsize=8, loc='upper left', labelcolor=TEXT)
