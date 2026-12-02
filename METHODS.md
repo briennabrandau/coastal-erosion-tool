@@ -86,3 +86,12 @@ and uses the cliff retreat rate for the home. Homes with no mapped cliff in fron
 the map, keep the shoreline distance. A hand-measured cliff distance always wins.
 Limits: the edges are 1998–2002, so today's position is estimated; long-term average rates miss
 sudden collapses and the effect of walls built since.
+
+**Update: bluff tops from lidar.** The 1998–2002 cliff map has gaps, often where cliffs are already
+armored (Esplanade in Pacifica, much of Capitola). So the tool now finds the bluff top itself: it reads
+the ground height every 2 m (USGS 3D Elevation Program lidar, bare earth) along a line from each home to
+the nearest point on the shoreline, and takes the first point where the ground drops away at 27° or more
+with at least 4 m of drop below it. Checked against a hand measurement: 539 Esplanade, 138 ft from lidar
+vs 139 ft measured in Google Maps. The old cliff map is the backup, and USGS's measured cliff retreat rate
+for the nearest stretch (within 300 m) is used for the home. Distances are from the home's map point
+(parcel center or address lookup), so a misplaced address gives a wrong distance.

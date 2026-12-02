@@ -16,7 +16,7 @@ CA_CRS = 'EPSG:3310'
 FT_PER_M = 3.28084
 SERVICE = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples'
 STEP_M = 2            # distance between elevation readings
-STEEP = 0.7           # a slope this steep (about 35 degrees) going down toward the water is a cliff face
+STEEP = 0.5           # a slope this steep (about 27 degrees) going down toward the water is a bluff face
 MIN_DROP_M = 4        # ...if the ground below it is at least this much lower (smaller drops are dunes or yards)
 
 
