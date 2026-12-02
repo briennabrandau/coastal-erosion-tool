@@ -510,10 +510,11 @@ def county_finder(street, town, county):
         if st.session_state.get('county_note'):
             st.success(st.session_state.county_note)
             if st.session_state.get('finder_source') in ('osm', 'state'):
-                where_from = ('the California parcel map' if st.session_state.finder_source == 'state'
+                where_from = ("California's statewide parcel map" if st.session_state.finder_source == 'state'
                               else 'OpenStreetMap')
-                html(f'<p class="small">These come from {where_from}, which has no home values. Type each value '
-                     'into the table, or fill every blank one with a typical value for the area:</p>')
+                html(f'<p class="small">Found these on {where_from}. It shows where each home is, but not what '
+                     "it's worth, so the Value column is blank. Type in a value for each home, or fill them all at "
+                     'once with a typical home price for the area:</p>')
                 c, d = st.columns([2, 1])
                 typical = c.number_input('Typical home value ($)', 0, 100_000_000, 1_500_000, 50_000,
                                          key='typical-value', label_visibility='collapsed')
@@ -565,7 +566,7 @@ def plan_tab(props, s, result):
     <b>{t['distance_trigger_ft']} ft</b> of the first building. That's {s['retreat_lead_years']} years of erosion
     at {t['rate_ft_per_year']} ft per year, the time needed to plan and carry out {best.lower()}.</p></div>""")
 
-    phased = engine.best_pathway(props, s)
+    phased = cached_pathway(props, s)
     single = result['totals'][best]
     gap = phased['total'] / single - 1
     verdict = (f"That's <b>{-gap:.0%} cheaper</b> than {best.lower()} on its own." if gap < 0 else
@@ -735,11 +736,23 @@ def affected_tab(props, s):
 
 
 # ---------- Tool page ----------
+@st.cache_data(show_spinner=False, max_entries=200)
+def cached_results(props, s):
+    """The answer, losses by decade and what-if tests (remembered, so moving back to a setting is instant)."""
+    return engine.run_scenario(props, s), engine.at_risk_by_decade(props, s), engine.sensitivity(props, s)
+
+
+@st.cache_data(show_spinner=False, max_entries=200)
+def cached_pathway(props, s):
+    return engine.best_pathway(props, s)
+
+
 def tool():
     html('<div class="page-tool"></div>')
     if not st.session_state.get('demo_offered'):
         st.session_state.demo_offered = True
         demo_offer()
+        st.stop()   # draw only the welcome box, so its buttons respond right away; the tool loads after
 
     top = st.columns([1, 3.2, 1.3, 1.3])
     top[0].button('← Home', on_click=go, args=('home',))
@@ -770,9 +783,7 @@ def tool():
         if area != OWN:
             html('<p class="small share">🔗 The page address now saves this area and your slider settings. '
                  'Copy it from the address bar to share this exact scenario.</p>')
-    result = engine.run_scenario(props, s)
-    at_risk = engine.at_risk_by_decade(props, s)
-    sens = engine.sensitivity(props, s)
+    result, at_risk, sens = cached_results(props, s)
     tests = len(sens) - 1
     flips = int((sens['Answer flips?'] == 'YES').sum())
 
@@ -829,7 +840,7 @@ def report_plan_html(props, s, result):
     """Plan, warning sign and who's affected, as plain HTML for the downloadable report."""
     t = engine.triggers(props, s, result)
     _, who = engine.who_is_affected(props, s)
-    phased = engine.best_pathway(props, s)
+    phased = cached_pathway(props, s)
     act = f"acting becomes cheaper than waiting in {t['act_by']}; " if t['act_by'] else ''
     return (f"<h2>Plan and warning sign</h2><p>Start monitoring now; start planning by {t['plan_by']}; {act}"
             f"first loss if nothing is done: {t['first_loss']}. Act when the cliff edge or shoreline is within about "
