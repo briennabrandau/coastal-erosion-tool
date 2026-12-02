@@ -267,8 +267,8 @@ def demo_offer():
     st.write('Want a 30-second walkthrough? The demo uses **Broad Beach in Malibu**: 48 beachfront homes '
              'where the tool decides between waiting, a wall, and moving back.')
     left, right = st.columns(2)
-    if left.button('▶ Watch the demo', type='primary', width='stretch'):
-        start_demo()
+    # callbacks, so the choice takes effect however the page reruns
+    if left.button('▶ Watch the demo', type='primary', width='stretch', on_click=start_demo):
         st.rerun()
     if right.button("Skip, I'll explore", width='stretch'):
         st.rerun()
