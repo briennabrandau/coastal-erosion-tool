@@ -231,9 +231,9 @@ def load_shared_link():
         st.session_state.demo_offered = True   # skip the welcome pop-up on shared links
     area = q.get('area')
     if area == OWN:
-        st.session_state.area = OWN
+        select_area(NEW_TAB)
     if area in EXAMPLES:
-        st.session_state.area = area
+        select_area(area)
         by_cm = {str(cm): name for name, cm in RATE_SOURCE_CM.items()}
         if q.get('rates') in by_cm:
             st.session_state[f'rates-{area}'] = by_cm[q['rates']]
@@ -246,9 +246,9 @@ def load_shared_link():
 
 def save_to_link(area):
     """Keep the page address in step with the current area and any changed sliders, so it can be shared."""
-    params = {'page': 'tool', 'area': area}
+    params = {'page': 'tool', 'area': OWN if is_own(area) else area}
     defaults = st.session_state.get('slider_defaults', {})
-    if area != OWN:
+    if not is_own(area):
         for setting, *_ in SLIDERS + ADVANCED:
             key = f'slider-{setting}-{area}'
             if key in st.session_state and st.session_state[key] != defaults.get(key):
@@ -275,8 +275,95 @@ def demo_offer():
 
 def start_demo():
     st.session_state.demo_step = 1
-    st.session_state.area = DEMO_AREA
+    select_area(DEMO_AREA)
     reset_sliders()   # start the demo from the default numbers
+
+
+# ---------- Area tabs: the examples plus any number of your own areas ----------
+NEW_TAB = '＋ New area'
+# Everything that describes one of your own areas; swapped in and out when you switch tabs
+OWN_KEYS = ['own_props', 'own_name', 'own_pending', 'own-length', 'own-street-ft', 'own-beach-ft', 'own-visits',
+            'own-starts', 'county-street', 'county-city', 'county-name', 'county-state', 'county-ft',
+            'county_note', 'value_note', 'finder_source', 'paste_note', 'typical-value', 'pasted-page']
+
+
+def is_own(area):
+    return str(area).startswith('own-')
+
+
+def tabs():
+    return st.session_state.setdefault('tabs', list(EXAMPLES))
+
+
+def tab_label(area):
+    """What a tab shows: the example's name, or your area's name (from the street and city once typed)."""
+    if area == NEW_TAB or not is_own(area):
+        return area
+    saved = st.session_state if area == st.session_state.get('active_area') else \
+        st.session_state.get('own_areas', {}).get(area, {})
+    street, town = saved.get('county-street', ''), saved.get('county-city', '')
+    named = saved.get('own_name') or ', '.join(x.strip().title() for x in (street, town) if x and x.strip())
+    return named or f"New area {area.split('-')[1]}"
+
+
+def select_area(new):
+    """Switch tabs: put away the current own area's details, bring out the new one's."""
+    state = st.session_state
+    store = state.setdefault('own_areas', {})
+    current = state.get('active_area')
+    if is_own(current):
+        store[current] = {k: state[k] for k in OWN_KEYS if k in state}
+    for k in OWN_KEYS + ['own-table']:
+        state.pop(k, None)
+    if new == NEW_TAB:
+        state['own_count'] = state.get('own_count', 0) + 1
+        new = f"own-{state['own_count']}"
+        store[new] = {}
+    if new not in tabs():   # examples go back in their usual order, your areas at the end
+        examples = [t for t in EXAMPLES if t in tabs() or t == new]
+        state['tabs'] = examples + [t for t in tabs() if is_own(t)] + ([new] if is_own(new) else [])
+    if is_own(new):
+        for k, v in store.get(new, {}).items():
+            state[k] = v
+    state['area'] = state['active_area'] = new
+
+
+def on_tab_change():
+    select_area(st.session_state.get('area') or st.session_state.get('active_area') or DEMO_AREA)
+
+
+def close_tab(area):
+    """Close a tab. Examples can be brought back; your own areas are deleted."""
+    remaining = [t for t in tabs() if t != area]
+    st.session_state['tabs'] = remaining
+    st.session_state.get('own_areas', {}).pop(area, None)
+    if area == st.session_state.get('active_area'):
+        st.session_state['active_area'] = None   # nothing to put away
+        for k in OWN_KEYS + ['own-table']:
+            st.session_state.pop(k, None)
+        select_area(remaining[0] if remaining else NEW_TAB)
+
+
+def area_tabs():
+    """The row of area tabs, with a menu to close the current one or bring back an example."""
+    st.session_state.setdefault('area', DEMO_AREA)
+    st.session_state.setdefault('active_area', st.session_state['area'])
+    if st.session_state['area'] not in tabs() + [NEW_TAB]:
+        select_area(st.session_state['area'])
+    bar, menu = st.columns([10, 1], vertical_alignment='center')
+    area = bar.segmented_control('Area', tabs() + [NEW_TAB], key='area', format_func=tab_label,
+                                 on_change=on_tab_change, label_visibility='collapsed') \
+        or st.session_state['active_area']
+    with menu.popover('⋯', width='stretch'):
+        st.button(f'✕ Close “{tab_label(area)}”', on_click=close_tab, args=(area,), key='close-tab',
+                  width='stretch')
+        hidden = [e for e in EXAMPLES if e not in tabs()]
+        for example in hidden:
+            st.button(f'↺ Show {example}', on_click=select_area, args=(example,), key=f'show-{example}',
+                      width='stretch')
+        if is_own(area):
+            html('<p class="small">Closing one of your own areas deletes it.</p>')
+    return area
 
 
 def demo_steps(name, props, result, flips, tests):
@@ -422,7 +509,8 @@ def own_area():
         street_name = street = a.text_input('Street', placeholder='e.g. Cliff Dr', key='county-street')
         town = b.text_input('City', placeholder='e.g. Capitola', key='county-city')
         county = c.text_input('County', placeholder='e.g. Santa Cruz', key='county-name')
-        state = d.text_input('State', value='California', key='county-state')
+        st.session_state.setdefault('county-state', 'California')
+        state = d.text_input('State', key='county-state')
         if state.strip().lower() not in ('california', 'ca'):
             st.warning('The shoreline data only covers California, so this works for California streets only.')
         city = f"{town.strip()}, {'CA' if state.strip().lower() in ('california', 'ca') else state.strip()}" \
@@ -1016,10 +1104,8 @@ def tool():
     top[2].button('Methods', on_click=go, args=('methods',), width='stretch')
     top[3].button('▶ Watch demo', on_click=start_demo, width='stretch')
 
-    st.session_state.setdefault('area', DEMO_AREA)
-    area = st.segmented_control('Area', list(EXAMPLES) + [OWN], key='area',
-                                label_visibility='collapsed') or DEMO_AREA
-    if area == OWN:
+    area = area_tabs()
+    if is_own(area):
         if st.query_params.get('area') != OWN:
             st.query_params.from_dict({'page': 'tool', 'area': OWN})
         loaded = own_area()
@@ -1036,7 +1122,7 @@ def tool():
         if rate_note:
             html(f'<p class="small share">📈 {rate_note}</p>')
         save_to_link(area)
-        if area != OWN:
+        if not is_own(area):
             html('<p class="small share">🔗 The page address now saves this area and your slider settings. '
                  'Copy it from the address bar to share this exact scenario.</p>')
     result, at_risk, sens = cached_results(props, s)
