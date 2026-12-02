@@ -51,7 +51,7 @@ ADVANCED = [
     ('repair_growth', 'Yearly growth in storm repairs (%)', 0, 15, 1, '%'),
 ]
 
-st.set_page_config(page_title='Coastal Erosion Decision Tool', page_icon='🌊',
+st.set_page_config(page_title='Coastal Erosion Decision Tool', page_icon=os.path.join(HERE, 'assets', 'icon.png'),
                    layout='wide', initial_sidebar_state='collapsed')
 
 
