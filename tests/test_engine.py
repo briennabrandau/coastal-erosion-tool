@@ -153,3 +153,27 @@ def test_statewide_parcels(monkeypatch):
     homes = parcels.homes_statewide('Cliff Dr', 'Capitola', 'Santa Cruz County')
     assert len(calls) == 2 and "LIKE '% CLIFF %'" in calls[0] and "'SANTA CRUZ%'" in calls[1]
     assert [h['Name'] for h in homes] == ['100 Cliff Dr'] and homes[0]['Housing units'] == 1
+
+
+def test_pasted_values():
+    """Values copied from a real estate page are matched to the homes in the table."""
+    import values
+    text = """4930 Cliff Dr
+Capitola, CA 95010
+est. $4,500,000
+Off Market
+4800 Opal Cliff Dr Apt 204
+Capitola, CA 95010
+Off Market
+4800 Opal Cliff Dr Apt 101  est. $727,700
+Sold
+4800 Opal Cliff Dr Apt 102 est. $559,300
+4800 Opal Cliff Dr Apt 103 est. $3,775/mo
+4960 Cliff Dr Apt 1 est. $1,180,100"""
+    pasted = values.parse(text)
+    assert pasted['4930 CLIFF DR'] == 4_500_000
+    assert '4800 OPAL CLIFF DR APT 204' not in pasted            # no price listed
+    assert '4800 OPAL CLIFF DR APT 103' not in pasted            # a rent, not a value
+    got = values.match(['4930 Cliff Drive', '4800 Opal Cliff Dr', '4960 Cliff Dr Apt 1', '1 Nowhere Rd'], pasted)
+    assert got == {'4930 Cliff Drive': 4_500_000, '4800 Opal Cliff Dr': 727_700 + 559_300,
+                   '4960 Cliff Dr Apt 1': 1_180_100}

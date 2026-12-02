@@ -450,6 +450,31 @@ def coast_length_ft(homes):
     return int(round(span * geo.FT_PER_M, -1))
 
 
+def paste_values():
+    """Fill values by pasting a street's page from a real estate site (copied by the person, not fetched)."""
+    import values
+    with st.expander('📋 Paste values from a real estate site'):
+        html('<p class="small">Open the street on a site like Realtor.com or Zillow (e.g. its property records '
+             'page), select all (Cmd/Ctrl + A), copy, and paste here. The tool picks out each address and its '
+             'estimated value and fills in the homes it matches. These are market estimates, not assessed '
+             'values.</p>')
+        text = st.text_area('Pasted page', height=140, key='pasted-page', label_visibility='collapsed',
+                            placeholder='4930 Cliff Dr  Capitola, CA 95010  est. $4,500,000 ...')
+        if st.button('Use these values', disabled=not text.strip(), key='use-pasted'):
+            pasted = values.parse(text)
+            table = st.session_state.own_props.copy()
+            found = values.match(table['Name'], pasted)
+            table['Value ($)'] = [found.get(n, v) for n, v in zip(table['Name'], table['Value ($)'])]
+            table['Source'] = [('Market estimate pasted from a real estate site' if n in found else src)
+                               for n, src in zip(table['Name'], table['Source'])]
+            st.session_state.own_props = table
+            st.session_state.paste_note = (f'Found {len(pasted)} values in the pasted text and matched '
+                                           f'{len(found)} of your {len(table)} homes.')
+            st.rerun()
+        if st.session_state.get('paste_note'):
+            st.success(st.session_state.paste_note)
+
+
 def county_finder(street, town, county):
     """Find every home along a street and fill in distances and erosion rates.
 
@@ -523,6 +548,7 @@ def county_finder(street, town, county):
                     table['Value ($)'] = table['Value ($)'].fillna(typical)
                     st.session_state.own_props = table
                     st.rerun()
+                paste_values()
             else:
                 html('<p class="small">Values are <b>assessed values</b>, which under Proposition 13 rise at most 2% '
                      'a year from the purchase price, so long-owned homes show far less than they\'d sell for. '
