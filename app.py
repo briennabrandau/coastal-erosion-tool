@@ -723,7 +723,9 @@ def fill_market_values(found, street, town, step=lambda fraction, text: None):
     blank = found['Value ($)'].isna()
     if blank.any():
         step(0.66, 'Step 4 of 4: estimating home sizes from building outlines (OpenStreetMap)...')
-        if found.loc[blank, 'Square feet'].isna().any() and found['Lat'].notna().any():
+        have_lots = 'Lot sqft' in found and found['Lot sqft'].notna().mean() > 0.5
+        # building outlines are only worth the wait (OpenStreetMap can be slow) when lot sizes are missing
+        if not have_lots and found.loc[blank, 'Square feet'].isna().any() and found['Lat'].notna().any():
             pad = 0.0005
             outlines = safely(lambda: buildings.footprints(found['Lat'].min() - pad, found['Lon'].min() - pad,
                                                            found['Lat'].max() + pad, found['Lon'].max() + pad), None)
@@ -733,7 +735,7 @@ def fill_market_values(found, street, town, step=lambda fraction, text: None):
         tiers = {kind: safely(lambda: zillow_kind_values(kind), {}) for kind in ('house_low', 'house', 'house_high', 'condo')}
         typical = safely(zillow_zip_values, {})
         missing = [] if typical or tiers['house'] else ['Zillow ZIP values']
-        if found['Square feet'].notna().sum() == 0:
+        if not have_lots and found['Square feet'].notna().sum() == 0:
             missing.append('building sizes (OpenStreetMap)')
         step(0.97, 'Step 4 of 4: filling in values...')
         names = list(found['Name'])
