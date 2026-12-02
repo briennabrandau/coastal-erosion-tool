@@ -1,0 +1,79 @@
+"""Finds the cliff edge in front of a home from ground elevation (USGS 3D Elevation Program lidar).
+
+The USGS cliff-edge map (cliffs.py) has gaps, often exactly where cliffs are already armored. This
+works anywhere: it reads the ground height every 2 m along a line from the home to the nearest point
+on the shoreline, and finds where the ground drops away steeply. That drop is the top of the bluff.
+Elevations come from the national 3DEP service, which is free and covers California with lidar.
+"""
+import geopandas as gpd
+import requests
+from shapely.geometry import LineString, Point
+from shapely.ops import nearest_points
+
+CA_CRS = 'EPSG:3310'
+FT_PER_M = 3.28084
+SERVICE = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples'
+STEP_M = 2            # distance between elevation readings
+STEEP = 0.7           # a slope this steep (about 35 degrees) going down toward the water is a cliff face
+MIN_DROP_M = 4        # ...if the ground below it is at least this much lower (smaller drops are dunes or yards)
+
+
+def elevations(points_lonlat):
+    """Ground height in meters at each (lon, lat), from 3DEP. None where there's no data."""
+    geometry = {'points': [list(p) for p in points_lonlat], 'spatialReference': {'wkid': 4326}}
+    r = requests.post(SERVICE, timeout=30, data={
+        'geometry': str(geometry).replace("'", '"'), 'geometryType': 'esriGeometryMultipoint',
+        'returnFirstValueOnly': 'true', 'f': 'json'})
+    r.raise_for_status()
+    heights = [None] * len(points_lonlat)
+    for sample in r.json().get('samples', []):
+        try:
+            heights[int(sample['locationId'])] = float(sample['value'])
+        except (KeyError, ValueError, TypeError):
+            pass
+    return heights
+
+
+def profile_line(regions, lon, lat):
+    """A straight line (California Albers) from the home to the nearest point on the 2016 shoreline,
+    carried 20 m past it so the bottom of the cliff is included."""
+    home = gpd.GeoSeries([Point(lon, lat)], crs=4326).to_crs(CA_CRS).iloc[0]
+    new = min(regions, key=lambda r: home.distance(r[2]))[2]
+    shore = nearest_points(new, home)[0]
+    length = home.distance(shore)
+    if length == 0:
+        return None
+    dx, dy = (shore.x - home.x) / length, (shore.y - home.y) / length
+    return LineString([(home.x, home.y), (shore.x + dx * 20, shore.y + dy * 20)])
+
+
+def find_edge(distances_m, heights):
+    """The cliff top along a profile: (distance from the home in m, cliff height in m), or None.
+
+    Walks out from the home and returns the first point where the ground ahead falls steeply and
+    keeps falling at least MIN_DROP_M below it."""
+    points = [(d, h) for d, h in zip(distances_m, heights) if h is not None]
+    for k in range(len(points) - 3):
+        d, h = points[k]
+        ahead_d, ahead_h = points[k + 3]                   # about 6 m further out
+        if (h - ahead_h) / (ahead_d - d) < STEEP:
+            continue
+        lowest = min(z for _, z in points[k:])
+        if h - lowest >= MIN_DROP_M:
+            return d, h - lowest
+    return None
+
+
+def cliff_from_elevation(regions, lon, lat, fetch=elevations):
+    """For a home: (distance to the cliff top in ft, cliff height in ft), or None if no cliff is found
+    between it and the water (a beach home, or no elevation data)."""
+    line = profile_line(regions, lon, lat)
+    if line is None:
+        return None
+    distances = [i * STEP_M for i in range(int(line.length // STEP_M) + 1)]
+    points = gpd.GeoSeries([line.interpolate(d) for d in distances], crs=CA_CRS).to_crs(4326)
+    heights = fetch([(p.x, p.y) for p in points])
+    found = find_edge(distances, heights)
+    if found is None:
+        return None
+    return round(found[0] * FT_PER_M, 1), round(found[1] * FT_PER_M, 1)
