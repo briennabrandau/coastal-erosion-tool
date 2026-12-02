@@ -207,3 +207,9 @@ table.compare th, table.compare td { border-bottom: 1px solid var(--line) !impor
 [data-testid="stExpander"] summary { background: transparent !important; }
 [data-baseweb="select"] > div { background: var(--panel-2) !important; border-color: var(--line) !important; border-radius: var(--radius) !important; }
 [data-baseweb="select"] div, [data-baseweb="select"] input { color: var(--text) !important; }
+
+/* No dark gap when someone scrolls past the top (the bounce on trackpads and phones) */
+html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] { overscroll-behavior-y: none; }
+html:has(.page-home), html:has(.page-home) body, .stApp:has(.page-home),
+.stApp:has(.page-home) [data-testid="stAppViewContainer"] { background-color: #3c5a7a; }
+.stApp:has(.page-home) [data-testid="stMain"] { background: linear-gradient(#3c5a7a 0, var(--bg) 100vh) no-repeat, var(--bg); }
