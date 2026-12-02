@@ -375,12 +375,22 @@ def own_area():
     with st.container(key='own'):
         html('<h3>Describe your stretch of coast</h3><p class="small">List the homes, then click Measure to '
              'look up how far each is from the shore and how fast the coast is moving there.</p>')
-        a, b = st.columns(2)
-        name = a.text_input('Name of the area', value=st.session_state.get('own_name', ''),
-                            placeholder='e.g. Ocean Ave, Carmel')
-        city = b.text_input('City and state', placeholder='e.g. Carmel, CA')
-        st.session_state.own_name = name
-        county_finder(city)
+        # Where the coast is: used to find homes and to look up typed-in addresses
+        a, b, c, d = st.columns(4)
+        street = a.text_input('Street', placeholder='e.g. Cliff Dr', key='county-street')
+        town = b.text_input('City', placeholder='e.g. Capitola', key='county-city')
+        county = c.text_input('County', placeholder='e.g. Santa Cruz', key='county-name')
+        state = d.text_input('State', value='California', key='county-state')
+        if state.strip().lower() not in ('california', 'ca'):
+            st.warning('The shoreline data only covers California, so this works for California streets only.')
+        city = f"{town.strip()}, {'CA' if state.strip().lower() in ('california', 'ca') else state.strip()}" \
+            if town.strip() else ''
+        # The area's name is just a label for the results and report: filled in from the street and city
+        suggested = ', '.join(x.strip().title() for x in (street, town) if x.strip())
+        name = st.text_input('Name of the area', value=st.session_state.get('own_name') or suggested,
+                             placeholder='Filled in from the street and city')
+        st.session_state.own_name = name if name != suggested else ''
+        county_finder(street, town, county)
         table = st.data_editor(
             st.session_state.own_props, num_rows='dynamic', width='stretch', key='own-table',
             column_order=['Name', 'Value ($)', engine.CLIFF_COLUMN, 'Distance (ft)', engine.RATE_COLUMN,
@@ -438,24 +448,16 @@ def coast_length_ft(homes):
     return int(round(span * geo.FT_PER_M, -1))
 
 
-def county_finder(city):
+def county_finder(street, town, county):
     """Find every home along a street and fill in distances and erosion rates.
 
     Los Angeles County (including Malibu): values, sizes and housing units from the county's
-    parcel records. Anywhere else: buildings from OpenStreetMap, with values typed in."""
+    parcel records. Other counties: the statewide parcel map, then OpenStreetMap; values typed in."""
     with st.expander('🏠 Find homes automatically'):
-        html('<p class="small">Finds every home along a street and keeps the ones near the shoreline. '
+        html('<p class="small">Finds every home on the street above and keeps the ones near the shoreline. '
              'In Los Angeles County (including Malibu) it also fills in assessed values from county records; '
              'elsewhere you type the values in.</p>')
-        a, b, c, d = st.columns(4)
-        street = a.text_input('Street', placeholder='e.g. Cliff Dr', key='county-street')
-        town = b.text_input('City', value=city.split(',')[0].strip(), placeholder='e.g. Capitola',
-                            key='county-city')
-        county = c.text_input('County', placeholder='e.g. Santa Cruz', key='county-name')
-        state = d.text_input('State', value='California', key='county-state')
         max_ft = st.number_input('Within this far of the shoreline (ft)', 50, 2000, 400, 50, key='county-ft')
-        if state.strip().lower() not in ('california', 'ca'):
-            st.warning('The shoreline data only covers California, so this works for California streets only.')
         if st.button('Find homes', disabled=not (street and (town or county)), key='county-go'):
             import buildings
             import geo
