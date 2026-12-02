@@ -1199,13 +1199,16 @@ def report_plan_html(props, s, result):
 load_style()
 load_shared_link()
 page = st.session_state.get('page', 'home')
-if page == 'tool':
-    tool()
-elif page == 'methods':
-    if st.query_params.get('page') != 'methods':
-        st.query_params.from_dict({'page': 'methods'})
-    methods()
-else:
-    if st.query_params:
-        st.query_params.clear()
-    home()
+# Each page is drawn inside one slot that's replaced as a whole, so the old page disappears at once
+# instead of lingering faded on screen while the new one loads.
+with st.empty().container(key=f'page-{page}'):
+    if page == 'tool':
+        tool()
+    elif page == 'methods':
+        if st.query_params.get('page') != 'methods':
+            st.query_params.from_dict({'page': 'methods'})
+        methods()
+    else:
+        if st.query_params:
+            st.query_params.clear()
+        home()
