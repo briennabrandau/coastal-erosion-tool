@@ -70,6 +70,45 @@ def elevations(points_lonlat):
     return heights
 
 
+EXPORT = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage'
+GRID_M = 2            # size of one elevation cell when reading a whole area at once
+MAX_CELLS = 3000      # per side, the most the service returns in one picture
+
+
+def area_grid(west, south, east, north):
+    """The ground height for a whole area in one request: a small elevation picture, read into memory.
+    Returns a function that gives the height (m) at a list of (lon, lat) points, or None where outside
+    or no data. Much faster than asking point by point for every home."""
+    import io
+    import math
+
+    import numpy as np
+    from PIL import Image
+    from pyproj import Transformer
+    to_web = Transformer.from_crs(4326, 3857, always_xy=True).transform
+    x0, y0 = to_web(west, south)
+    x1, y1 = to_web(east, north)
+    cell = max(GRID_M, (x1 - x0) / MAX_CELLS, (y1 - y0) / MAX_CELLS)
+    width, height = math.ceil((x1 - x0) / cell), math.ceil((y1 - y0) / cell)
+    r = requests.get(EXPORT, timeout=60, params={
+        'bbox': f'{x0},{y0},{x1},{y1}', 'bboxSR': 3857, 'imageSR': 3857, 'size': f'{width},{height}',
+        'format': 'tiff', 'pixelType': 'F32', 'interpolation': 'RSP_BilinearInterpolation', 'f': 'image'})
+    r.raise_for_status()
+    grid = np.array(Image.open(io.BytesIO(r.content)), dtype='float32')
+    rows, cols = grid.shape
+    step_x, step_y = (x1 - x0) / cols, (y1 - y0) / rows
+
+    def heights(points_lonlat):
+        out = []
+        for lon, lat in points_lonlat:
+            x, y = to_web(lon, lat)
+            col, row = int((x - x0) / step_x), int((y1 - y) / step_y)
+            value = float(grid[row, col]) if 0 <= row < rows and 0 <= col < cols else None
+            out.append(value if value is not None and -100 < value < 5000 else None)
+        return out
+    return heights
+
+
 def profile_line(regions, lon, lat):
     """A straight line (California Albers) from the home to the nearest point on the 2016 shoreline,
     carried 20 m past it so the bottom of the cliff is included."""

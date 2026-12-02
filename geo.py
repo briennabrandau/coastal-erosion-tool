@@ -174,10 +174,20 @@ def fill_cliffs(props, regions, cliff_data, progress=None):
             if pd.isna(row['Distance to cliff edge (ft)']) and pd.notna(row.get('Lon')) and pd.notna(row.get('Lat'))]
     shore = lambda lon, lat: measure(regions, lon, lat)[0]
 
+    # One elevation picture for the whole stretch (fast); point-by-point requests only if that fails
+    fetch = bluff.elevations
+    if todo:
+        pad = 0.003   # about 300 m, so the line from each home to the water is inside
+        lons, lats = props.loc[todo, 'Lon'], props.loc[todo, 'Lat']
+        try:
+            fetch = bluff.area_grid(lons.min() - pad, lats.min() - pad, lons.max() + pad, lats.max() + pad)
+        except Exception:
+            pass
+
     def one(i):
         lon, lat = props.at[i, 'Lon'], props.at[i, 'Lat']
         try:
-            found = bluff.cliff_from_elevation(regions, lon, lat)
+            found = bluff.cliff_from_elevation(regions, lon, lat, fetch=fetch)
         except Exception:
             found = None
         if found:
