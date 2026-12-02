@@ -16,6 +16,14 @@ import time
 import pandas as pd
 
 rows = []
+if sys.argv[1].startswith('street:'):          # street:Broad Beach Rd,Malibu -> every LA County parcel on it
+    import parcels
+    street, city = sys.argv[1][7:].split(',')
+    homes = parcels.homes_on_street(street, city)
+    for h in homes:
+        if shore(h['Lon'], h['Lat']) <= 400:
+            rows.append({'Name': h['Name'], 'Lon': h['Lon'], 'Lat': h['Lat'], 'Erosion rate (ft/yr)': None})
+    sys.argv = sys.argv[:1]
 for address in sys.argv[1:]:
     spot = geo.geocode(address)
     if spot:
@@ -24,6 +32,7 @@ start = time.time()
 filled, n = geo.fill_cliffs(pd.DataFrame(rows), regions, data)
 print(f'fill_cliffs: {n} of {len(rows)} on a bluff in {time.time() - start:.1f}s')
 print(filled[['Name', 'Distance to cliff edge (ft)', 'Erosion rate (ft/yr)']].to_string())
+filled = filled[filled['Distance to cliff edge (ft)'].notna()].head(8)   # profiles only for the bluff ones
 
 import bluff  # noqa: E402
 

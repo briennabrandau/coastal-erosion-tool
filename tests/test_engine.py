@@ -243,3 +243,15 @@ def test_bluff_from_elevation():
     assert 40 <= edge <= 44 and height > 20
     beach = [5.5 - d * 0.1 for d in range(0, 50, 2)]          # Broad Beach: gentle slope to the water
     assert bluff.find_edge(list(range(0, 50, 2)), beach) is None
+
+
+def test_hillside_is_not_a_sea_cliff():
+    """A home on a hill above the road (Broad Beach Rd, inland side): the steep drop ends at the road,
+    well above the beach, so it isn't a sea cliff. A real bluff's foot is at the beach."""
+    import bluff
+    d = list(range(0, 120, 2))
+    hill = [30 if x < 20 else max(30 - (x - 20) * 1.0, 12) if x < 50 else 12 - (x - 50) * 0.12 for x in d]
+    assert bluff.find_edge(d, hill) is None
+    capitola = [21.1 if x <= 24 else max(21.1 - (x - 24) * 2.0, 2.6 - (x - 34) * 0.04) for x in d][:44]
+    edge, height = bluff.find_edge(d[:44], capitola)
+    assert 18 <= edge <= 26 and height > 15    # within a few meters of where the face starts (24 m)

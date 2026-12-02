@@ -18,6 +18,9 @@ SERVICE = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/
 STEP_M = 2            # distance between elevation readings
 STEEP = 0.5           # a slope this steep (about 27 degrees) going down toward the water is a bluff face
 MIN_DROP_M = 4        # ...if the ground below it is at least this much lower (smaller drops are dunes or yards)
+FLAT = 0.15           # where the slope eases below this, the cliff face has ended (its foot)
+BEACH_M = 6           # a sea cliff's foot is at beach level: within this height of the lowest point...
+NEAR_WATER_M = 40     # ...and within this distance of the shoreline
 
 
 EPQS = 'https://epqs.nationalmap.gov/v1/json'   # one point at a time; the backup service
@@ -123,19 +126,33 @@ def profile_line(regions, lon, lat):
 
 
 def find_edge(distances_m, heights):
-    """The cliff top along a profile: (distance from the home in m, cliff height in m), or None.
+    """The sea-cliff top along a profile: (distance from the home in m, cliff height in m), or None.
 
-    Walks out from the home and returns the first point where the ground ahead falls steeply and
-    keeps falling at least MIN_DROP_M below it."""
+    Walks out from the home to the first point where the ground falls steeply (STEEP) and follows the
+    slope down to its foot, where it levels off. It counts as a sea cliff only if the drop is at least
+    MIN_DROP_M and the foot is at the beach (low, and near the shoreline). That
+    rules out hillsides above a road, garden terraces, and the low rock wall in front of a beach home."""
     points = [(d, h) for d, h in zip(distances_m, heights) if h is not None]
-    for k in range(len(points) - 3):
+    if len(points) < 4:
+        return None
+    lowest = min(h for _, h in points)
+    shoreline = distances_m[-1] - 20                       # the profile runs 20 m past the shoreline
+    k = 0
+    while k < len(points) - 3:
         d, h = points[k]
         ahead_d, ahead_h = points[k + 3]                   # about 6 m further out
         if (h - ahead_h) / (ahead_d - d) < STEEP:
+            k += 1
             continue
-        lowest = min(z for _, z in points[k:])
-        if h - lowest >= MIN_DROP_M:
+        foot = k + 3                                       # follow the face down until it levels off
+        while foot + 3 < len(points) and \
+                (points[foot][1] - points[foot + 3][1]) / (points[foot + 3][0] - points[foot][0]) >= FLAT:
+            foot += 1
+        foot_h = points[foot][1]
+        at_beach = foot_h - lowest <= BEACH_M and shoreline - points[foot][0] <= NEAR_WATER_M
+        if h - foot_h >= MIN_DROP_M and at_beach:
             return d, h - lowest
+        k = foot                                           # not a sea cliff: keep walking toward the water
     return None
 
 
