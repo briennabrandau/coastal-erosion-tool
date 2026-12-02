@@ -10,18 +10,33 @@ import requests
 import engine
 import geo
 
-OVERPASS = 'https://overpass-api.de/api/interpreter'
+# The free OpenStreetMap lookup service, plus public backup copies to try when one is busy
+OVERPASS_SERVERS = ['https://overpass-api.de/api/interpreter',
+                    'https://overpass.private.coffee/api/interpreter',
+                    'https://overpass.kumi.systems/api/interpreter',
+                    'https://maps.mail.ru/osm/tools/overpass/api/interpreter']
 SKIP = {'garage', 'garages', 'shed', 'carport', 'roof', 'hut', 'kiosk', 'toilets', 'service'}
+
+
+def overpass(query):
+    """Run an OpenStreetMap query, trying each server in turn until one answers."""
+    last_error = None
+    for url in OVERPASS_SERVERS:
+        try:
+            r = requests.post(url, data={'data': query}, timeout=90,
+                              headers={'User-Agent': 'coastal-erosion-decision-tool'})
+            r.raise_for_status()
+            return r.json()
+        except Exception as error:   # busy (502/504/429) or unreachable: try the next one
+            last_error = error
+    raise RuntimeError(f'all OpenStreetMap servers are busy right now ({last_error})')
 
 
 def fetch(south, west, north, east):
     """Building centers and tags inside a box (lat/lon)."""
     query = (f'[out:json][timeout:60];way["building"]({south},{west},{north},{east});out center tags;')
-    r = requests.post(OVERPASS, data={'data': query}, timeout=90,
-                      headers={'User-Agent': 'coastal-erosion-decision-tool'})
-    r.raise_for_status()
     rows = []
-    for e in r.json().get('elements', []):
+    for e in overpass(query).get('elements', []):
         tags, center = e.get('tags', {}), e.get('center')
         kind = tags.get('building', 'yes')
         if not center or kind in SKIP:
@@ -111,10 +126,7 @@ def street_box(street, city):
     place = city.split(',')[0].strip().replace('"', '')
     query = (f'[out:json][timeout:60];area["boundary"="administrative"]["name"="{place}"]->.a;'
              f'way["highway"]["name"~"{street_pattern(street)}",i](area.a);out geom;')
-    r = requests.post(OVERPASS, data={'data': query}, timeout=90,
-                      headers={'User-Agent': 'coastal-erosion-decision-tool'})
-    r.raise_for_status()
-    points = [(p['lat'], p['lon']) for e in r.json().get('elements', []) for p in e.get('geometry', [])]
+    points = [(p['lat'], p['lon']) for e in overpass(query).get('elements', []) for p in e.get('geometry', [])]
     if not points:
         return None
     lats, lons = zip(*points)
