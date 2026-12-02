@@ -506,7 +506,7 @@ def area_guesses(props, street_name, town):
         if 0 < gap < 2000:
             guesses['own-beach-ft'] = int(round(gap))
     placed = props.dropna(subset=['Lon', 'Lat']) if {'Lon', 'Lat'} <= set(props.columns) else props.iloc[:0]
-    length = coast_length_ft(placed) if len(placed) > 1 else None
+    length = coast_length_ft(placed) if len(placed) else None
     if length:
         guesses['own-length'] = length
         guesses['own-visits'] = visits_guess(length)
@@ -563,12 +563,13 @@ def own_area():
         for key, value in st.session_state.pop('own_pending', {}).items():
             st.session_state[key] = value
         st.session_state.setdefault('own-length', 1000)
+        st.session_state['own-length'] = max(st.session_state['own-length'], 50)   # walls can't be free
         st.session_state.setdefault('own-street-ft', 200)
         st.session_state.setdefault('own-beach-ft', TYPICAL_BEACH_FT)
         st.session_state.setdefault('own-visits', visits_guess(st.session_state['own-length']))
         st.session_state.setdefault('own-starts', 2016)
         c, d, e = st.columns(3)
-        length = c.number_input('Length of coast (ft)', 0, 100_000, step=100, key='own-length',
+        length = c.number_input('Length of coast (ft)', 50, 100_000, step=100, key='own-length',
                                 help='How long this stretch is along the shore. Walls are priced per foot, so this '
                                      'sets what a wall costs. Filled in from the homes found.')
         street = d.number_input('Street to shoreline (ft)', 0, 5000, step=10, key='own-street-ft',
@@ -617,13 +618,18 @@ def own_area():
     return name, ready.reset_index(drop=True), s
 
 
+FRONTAGE_FT = 60   # shoreline in front of one building, when the homes are too close together to measure
+
+
 def coast_length_ft(homes):
-    """Rough length of coast covered by a set of homes: the distance between the two farthest apart."""
+    """Rough length of coast covered by a set of homes: the distance between the two farthest apart,
+    but at least one building's frontage per separate location (condos at one spot count once)."""
     import geo
     points = geo.gpd.GeoSeries(geo.gpd.points_from_xy(homes['Lon'], homes['Lat']), crs=4326).to_crs(geo.CA_CRS)
     xs, ys = points.x, points.y
-    span = max(xs.max() - xs.min(), ys.max() - ys.min())   # along the main direction of the street
-    return int(round(span * geo.FT_PER_M, -1))
+    span = max(xs.max() - xs.min(), ys.max() - ys.min()) * geo.FT_PER_M   # along the main direction
+    buildings = len({(round(x), round(y)) for x, y in zip(xs, ys)})
+    return int(round(max(span, buildings * FRONTAGE_FT), -1))
 
 
 def local_prices(name):
@@ -923,13 +929,23 @@ def plan_tab(props, s, result):
 
     phased = cached_pathway(props, s)
     single = result['totals'][best]
-    gap = phased['total'] / single - 1
-    verdict = (f"That's <b>{-gap:.0%} cheaper</b> than {best.lower()} on its own." if gap < 0 else
-               f"That's {gap:.0%} more than {best.lower()} on its own, so starting with sand doesn't pay off here.")
+    if single > 0:
+        gap = phased['total'] / single - 1
+        verdict = (f"That's <b>{-gap:.0%} cheaper</b> than {best.lower()} on its own." if gap < 0 else
+                   f"That's {gap:.0%} more than {best.lower()} on its own, so starting with sand doesn't pay off here.")
+    else:
+        verdict = ''
+    n, every, switch = phased['refills'], phased['every'], phased['switch_year']
+    then = phased['then'].lower().replace('do nothing', 'let erosion continue')
+    if n <= 1:   # the switch comes before a second refill would be due
+        plan = f'Add sand once now ({engine.BASE_YEAR}), which holds the shoreline until {switch}, then {then}.'
+    else:
+        last = engine.BASE_YEAR + (n - 1) * every
+        plan = (f'Add sand {n} times, every {every} years from now ({engine.BASE_YEAR} to {last}), '
+                f'which holds the shoreline until {switch}, then {then}.')
     html(f"""<div class="phased"><div class="eyebrow">Phased option</div>
-    <p><b>Add sand every {phased['every']} years until {phased['switch_year']}, then
-    {phased['then'].lower().replace('do nothing', 'let erosion continue')}.</b>
-    About {money(phased['refill_cost'])} per refill. Total {money(phased['total'])} in today's dollars. {verdict}</p>
+    <p><b>{plan}</b> About {money(phased['refill_cost'])} per refill. Total {money(phased['total'])} in today's
+    dollars. {verdict}</p>
     <p class="small">The tool tried switching every 5 years from {engine.BASE_YEAR + 5} to 2095, to every option,
     and this was the cheapest phased plan.</p></div>""")
 
