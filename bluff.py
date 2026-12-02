@@ -5,6 +5,8 @@ works anywhere: it reads the ground height every 2 m along a line from the home 
 on the shoreline, and finds where the ground drops away steeply. That drop is the top of the bluff.
 Elevations come from the national 3DEP service, which is free and covers California with lidar.
 """
+import json
+
 import geopandas as gpd
 import requests
 from shapely.geometry import LineString, Point
@@ -18,12 +20,15 @@ STEEP = 0.7           # a slope this steep (about 35 degrees) going down toward 
 MIN_DROP_M = 4        # ...if the ground below it is at least this much lower (smaller drops are dunes or yards)
 
 
-def elevations(points_lonlat):
-    """Ground height in meters at each (lon, lat), from 3DEP. None where there's no data."""
+EPQS = 'https://epqs.nationalmap.gov/v1/json'   # one point at a time; the backup service
+
+
+def _samples(points_lonlat):
+    """One batch from the 3DEP image service."""
     geometry = {'points': [list(p) for p in points_lonlat], 'spatialReference': {'wkid': 4326}}
     r = requests.post(SERVICE, timeout=30, data={
-        'geometry': str(geometry).replace("'", '"'), 'geometryType': 'esriGeometryMultipoint',
-        'returnFirstValueOnly': 'true', 'f': 'json'})
+        'geometry': json.dumps(geometry), 'geometryType': 'esriGeometryMultipoint',
+        'returnFirstValueOnly': 'true', 'interpolation': 'RSP_BilinearInterpolation', 'f': 'json'})
     r.raise_for_status()
     heights = [None] * len(points_lonlat)
     for sample in r.json().get('samples', []):
@@ -31,6 +36,37 @@ def elevations(points_lonlat):
             heights[int(sample['locationId'])] = float(sample['value'])
         except (KeyError, ValueError, TypeError):
             pass
+    return heights
+
+
+def _point(lon, lat):
+    """One point from the backup service."""
+    try:
+        r = requests.get(EPQS, params={'x': lon, 'y': lat, 'units': 'Meters', 'wkid': 4326}, timeout=20)
+        value = float(r.json().get('value'))
+        return value if value > -1000 else None
+    except Exception:
+        return None
+
+
+def elevations(points_lonlat):
+    """Ground height in meters at each (lon, lat), from USGS 3DEP. None where there's no data.
+    Asks the image service in batches (retrying once), then the one-point service for any batch that fails."""
+    from concurrent.futures import ThreadPoolExecutor
+    heights = []
+    for start in range(0, len(points_lonlat), 40):
+        batch = points_lonlat[start:start + 40]
+        result = None
+        for _ in range(2):
+            try:
+                result = _samples(batch)
+                break
+            except Exception:
+                continue
+        if result is None:
+            with ThreadPoolExecutor(8) as pool:
+                result = list(pool.map(lambda p: _point(*p), batch))
+        heights += result
     return heights
 
 
