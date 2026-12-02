@@ -16,8 +16,6 @@ import requests
 RENTCAST_URL = 'https://api.rentcast.io/v1/avm/value'
 MAX_LOOKUPS = 60   # per search, so one long street can't use up a month of lookups
 # Zillow's ZIP code file. The name has changed over the years, so try each in turn.
-REDFIN_ZIP_URL = ('https://redfin-public-data.s3.us-west-2.amazonaws.com/redfin_market_tracker/'
-                  'zip_code_market_tracker.tsv000.gz')
 # Zillow's typical value by ZIP for single-family homes and for condos (same naming as the all-homes file)
 ZILLOW_KIND_URLS = {
     'house': 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfr_tier_0.33_0.67_sm_sa_month.csv',
@@ -57,40 +55,6 @@ def zip_values_for(url, state='CA'):
     with requests.get(url, stream=True, timeout=(10, 120)) as r:
         r.raise_for_status()
         return parse_zip_file((line.decode('utf-8', 'replace') for line in r.iter_lines()), state)
-
-
-def redfin_ppsf(state='CA'):
-    """{ZIP: median sale price per square foot, latest month} for one state, from Redfin's free
-    ZIP code market tracker (a large file, read line by line keeping one state and 'All Residential')."""
-    import gzip
-    with requests.get(REDFIN_ZIP_URL, stream=True, timeout=(10, 300)) as r:
-        r.raise_for_status()
-        r.raw.decode_content = True
-        lines = (line.decode('utf-8', 'replace') for line in gzip.GzipFile(fileobj=r.raw))
-        return parse_redfin(lines, state)
-
-
-def parse_redfin(lines, state='CA'):
-    """Redfin market tracker lines (tab-separated) -> {ZIP: median $/sq ft in the latest month}."""
-    reader = csv.reader(lines, delimiter='\t')
-    header = [h.strip().strip('"').lower() for h in next(reader)]
-    col = {name: header.index(name) for name in ('period_begin', 'region', 'state_code', 'property_type',
-                                                  'median_ppsf')}
-    latest = {}
-    for row in reader:
-        try:
-            if row[col['state_code']] != state or row[col['property_type']] != 'All Residential':
-                continue
-            ppsf = row[col['median_ppsf']]
-            if not ppsf:
-                continue
-            zip_code = row[col['region']].split(':')[-1].strip()[:5]
-            period = row[col['period_begin']]
-            if zip_code not in latest or period > latest[zip_code][0]:
-                latest[zip_code] = (period, float(ppsf))
-        except (IndexError, ValueError):
-            continue
-    return {z: round(v) for z, (_, v) in latest.items()}
 
 
 def zip_values(state='CA'):
@@ -153,3 +117,33 @@ def size_factors(names, lot_sqft):
             if x and u == kind:
                 factors[i] = min(max((x / middle) ** 0.5, 0.35), 4.0)
     return factors
+
+
+def house_values(sizes, low, mid, high):
+    """Values for the houses on a street from Zillow's three tiers for their ZIP code, by size.
+
+    Houses are ranked by size (floor area or lot): the smallest get the low-tier typical value, the
+    middle one the middle tier, the largest third the high tier, in a smooth line between. Within the
+    largest third, bigger homes go above the high tier by the square root of their size compared with
+    the smallest of that third, up to 2x, since the top tier is itself a typical (middle) value of the priciest homes.
+    sizes: list of numbers or None. Returns a list of values (None where the size is unknown)."""
+    known = sorted(x for x in sizes if x)
+    if not known:
+        return [None] * len(sizes)
+    rank = lambda x: known.index(x) / max(len(known) - 1, 1)   # 0 = smallest, 1 = largest
+    top = [x for x in known if rank(x) >= 2 / 3] or known[-1:]
+    top_start = min(top)
+    out = []
+    for x in sizes:
+        if not x:
+            out.append(None)
+            continue
+        p = rank(x)
+        if p <= 0.5:
+            value = low + (mid - low) * p / 0.5
+        else:
+            value = mid + (high - mid) * min((p - 0.5) / (1 / 6), 1)   # reaches the high tier at 2/3
+        if p >= 2 / 3:
+            value = high * min(max((x / top_start) ** 0.5, 1.0), 2.0)
+        out.append(round(value, -3))
+    return out

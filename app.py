@@ -533,12 +533,6 @@ def zillow_kind_values(kind):
             or market.zip_values_for(market.ZILLOW_KIND_URLS[kind], 'CA'))
 
 
-@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
-def redfin_ppsf_values():
-    import market
-    return local_prices('ca_zip_price_per_sqft.csv') or market.redfin_ppsf('CA')
-
-
 @st.cache_data(persist='disk', show_spinner=False)
 def rentcast_estimate(address, key):
     import market
@@ -555,8 +549,8 @@ def safely(load, default):
 def fill_market_values(found, street, town, step=lambda fraction, text: None):
     """Fill blank values automatically, most accurate first:
     1. RentCast's per-home estimate (when a key is saved)
-    2. the home's size x the ZIP's median sale price per square foot (Redfin)
-    3. Zillow's typical value for the ZIP, for a house or a condo, scaled by lot size
+    2. houses: Zillow's low/middle/high typical values for the ZIP, placed by each home's size
+    3. condos and anything left: Zillow's typical value for the ZIP, scaled by lot size
     Returns (table, one-line note of what was filled)."""
     import buildings
     import geo
@@ -598,35 +592,45 @@ def fill_market_values(found, street, town, step=lambda fraction, text: None):
                                                            found['Lat'].max() + pad, found['Lon'].max() + pad), None)
             sizes = buildings.floor_area_sqft(found, outlines)
             found['Square feet'] = [s if pd.notna(s) else e for s, e in zip(found['Square feet'], sizes)]
-        step(0.74, 'Step 4 of 4: getting local prices per sq ft (Redfin)...')
-        ppsf = safely(redfin_ppsf_values, {})
-        missing = [] if ppsf else ['Redfin prices per sq ft']
-        step(0.88, 'Step 4 of 4: getting typical house and condo values by ZIP code (Zillow)...')
-        houses = safely(lambda: zillow_kind_values('house'), {})
-        condos = safely(lambda: zillow_kind_values('condo'), {})
+        step(0.85, 'Step 4 of 4: getting typical values by ZIP code (Zillow)...')
+        tiers = {kind: safely(lambda: zillow_kind_values(kind), {}) for kind in ('house_low', 'house', 'house_high', 'condo')}
         typical = safely(zillow_zip_values, {})
-        if not (houses or condos or typical):
-            missing.append('Zillow ZIP values')
+        missing = [] if typical or tiers['house'] else ['Zillow ZIP values']
         if found['Square feet'].notna().sum() == 0:
             missing.append('building sizes (OpenStreetMap)')
         step(0.97, 'Step 4 of 4: filling in values...')
-        lots = found['Lot sqft'] if 'Lot sqft' in found else [None] * len(found)
-        factor = dict(zip(found.index, market.size_factors(list(found['Name']), list(lots))))
-        for i in found.index[found['Value ($)'].isna()]:
-            zip_code, sqft = found.at[i, 'ZIP'], found.at[i, 'Square feet']
-            is_unit = values.normalize(found.at[i, 'Name']) != values.without_unit(found.at[i, 'Name'])
-            if zip_code in ppsf and pd.notna(sqft) and sqft > 300:
-                put(i, sqft * ppsf[zip_code], f'Size x local price per sq ft (about {sqft:,.0f} sq ft from the '
-                                              f'building outline x ${ppsf[zip_code]}/sq ft in {zip_code}, Redfin)',
-                    'home size x local price per sq ft (Redfin)')
+        names = list(found['Name'])
+        is_unit = [values.normalize(n) != values.without_unit(n) for n in names]
+        lots = list(found['Lot sqft']) if 'Lot sqft' in found else [None] * len(found)
+        # houses: ranked by floor area (or lot) within each ZIP, valued along Zillow's low/middle/high tiers
+        for zip_code in found['ZIP'].dropna().unique():
+            levels = [tiers[k].get(zip_code) for k in ('house_low', 'house', 'house_high')]
+            if not all(levels):
                 continue
-            table = condos if is_unit else houses
+            rows = [i for i, u in zip(found.index, is_unit)
+                    if not u and found.at[i, 'ZIP'] == zip_code and pd.isna(found.at[i, 'Value ($)'])]
+            by_area = [found.at[i, 'Square feet'] if pd.notna(found.at[i, 'Square feet']) else None for i in rows]
+            measure, what = (by_area, 'floor area') if sum(1 for x in by_area if x) >= 3 else \
+                ([lots[found.index.get_loc(i)] for i in rows], 'lot size')
+            measure = [x if x is not None and pd.notna(x) and x > 0 else None for x in measure]
+            for i, value in zip(rows, market.house_values(measure, *levels)):
+                if value:
+                    put(i, value, f'Zillow house values for ZIP {zip_code} (low ${levels[0]:,.0f}, middle '
+                                  f'${levels[1]:,.0f}, high ${levels[2]:,.0f}), placed by {what}',
+                        "Zillow's house values for the ZIP code, by size")
+        # condos and apartments, and anything left: typical value for the ZIP, scaled by lot share
+        factor = dict(zip(found.index, market.size_factors(names, lots)))
+        for i, unit in zip(found.index, is_unit):
+            if pd.notna(found.at[i, 'Value ($)']):
+                continue
+            zip_code = found.at[i, 'ZIP']
+            table = tiers['condo'] if unit else tiers['house']
             base = table.get(zip_code) or typical.get(zip_code)
             if base:
-                kind = 'condo' if is_unit and zip_code in condos else 'house' if zip_code in houses else 'home'
+                kind = 'condo' if unit and zip_code in tiers['condo'] else 'home'
                 put(i, base * factor[i], f'Typical {kind} value for ZIP {zip_code} (Zillow)'
                                          + (f', x{factor[i]:.2f} for lot size' if factor[i] != 1.0 else ''),
-                    'typical value for the ZIP code (Zillow)')
+                    f'typical {kind} value for the ZIP code (Zillow)')
     note = ('Values filled automatically: ' + '; '.join(f'{n} from {k}' for k, n in counts.items()) + '.'
             if counts else '')
     if blank.any() and missing:

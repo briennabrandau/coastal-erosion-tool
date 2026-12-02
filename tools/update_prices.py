@@ -1,7 +1,7 @@
-"""Downloads the free price data once and saves California's ZIP codes as small CSV files in data/.
+"""Downloads Zillow's free ZIP code values once and saves California's ZIP codes as small CSV files in data/.
 
 Run by GitHub Actions every month (.github/workflows/prices.yml), so the app reads small local files
-instead of downloading Redfin's and Zillow's national files (hundreds of MB) while someone waits.
+instead of downloading Zillow's national files while someone waits.
 """
 import csv
 import os
@@ -23,8 +23,7 @@ def save(name, table, column):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    jobs = [('ca_zip_price_per_sqft.csv', 'redfin_median_ppsf', lambda: market.redfin_ppsf('CA')),
-            ('ca_zip_typical_home.csv', 'zillow_typical_value', lambda: market.zip_values('CA')),
+    jobs = [('ca_zip_typical_home.csv', 'zillow_typical_value', lambda: market.zip_values('CA')),
             ('ca_zip_typical_house.csv', 'zillow_typical_value',
              lambda: market.zip_values_for(market.ZILLOW_KIND_URLS['house'])),
             ('ca_zip_typical_condo.csv', 'zillow_typical_value',
