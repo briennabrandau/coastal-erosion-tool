@@ -18,14 +18,25 @@ PAGE = 1000   # the service returns at most 1,000 parcels per request
 MIN_HOME_VALUE = 10_000   # parcels assessed below this aren't homes (common areas, strips)
 
 
+def _get(service, params, tries=3):
+    """One request to a county or state map service, retried when it's slow or busy."""
+    for attempt in range(tries):
+        try:
+            r = requests.get(service, timeout=45, params=params)
+            r.raise_for_status()
+            return r
+        except requests.RequestException:
+            if attempt == tries - 1:
+                raise
+
+
 def _query(where, service=SERVICE, fields=FIELDS):
     """Every parcel matching a filter, as a list of ArcGIS features (all pages)."""
     features, offset = [], 0
     while True:
-        r = requests.get(service, timeout=30, params={
+        r = _get(service, params={
             'where': where, 'outFields': ','.join(fields), 'returnGeometry': 'true',
             'outSR': 4326, 'f': 'json', 'resultOffset': offset, 'resultRecordCount': PAGE})
-        r.raise_for_status()
         data = r.json()
         if 'error' in data:
             raise RuntimeError(data['error'].get('message', 'County map service error'))
@@ -77,7 +88,7 @@ def homes_on_street(street, city):
     where = (f"UPPER(SitusAddress) LIKE '% {_quote(county_style(street))}%' "
              f"AND UPPER(SitusCity) LIKE '{_quote(city.split(',')[0].strip())}%'")
     homes = [to_home(f) for f in _query(where)]
-    return [h for h in homes if h and h['Lon'] is not None]
+    return [h for h in homes if h and h['Lon'] is not None and on_this_street(h['Name'], street)]
 
 
 def lookup(address, city):
@@ -132,6 +143,20 @@ def _state_home(feature):
             'Source': 'California parcel map (DWR); value typed in'}
 
 
+def on_this_street(address, street):
+    """True if '4930 Cliff Dr' is on Cliff Dr, False for '4800 Opal Cliff Dr' (a different street that
+    also contains the word). Compares the street name right after the house number."""
+    words = county_style(address).split()
+    while words and any(ch.isdigit() for ch in words[0]):   # house numbers like 4930, 602-4, 12B
+        words = words[1:]
+    name = street_base(street).split()
+    if words[:len(name)] != name:
+        return False
+    wanted = county_style(street).split()[len(name):]          # the suffix asked for (DR, AVE...), if any
+    found = [w for w in words[len(name):len(name) + 1] if w in SUFFIXES.values() or w in SUFFIXES]
+    return not wanted or not found or county_style(found[0]) == county_style(wanted[0])
+
+
 def homes_statewide(street, city, county=''):
     """Every parcel on a street in any California county, e.g. ('Cliff Dr', 'Capitola', 'Santa Cruz').
     Searches by city first; if nothing matches (e.g. outside city limits), by county instead."""
@@ -145,7 +170,7 @@ def homes_statewide(street, city, county=''):
         places.append(f"UPPER(COUNTYNAME) LIKE '{name}%'")
     for place in places:
         homes = [_state_home(f) for f in _query(f'{on_street} AND {place}', STATE_SERVICE, STATE_FIELDS)]
-        homes = [h for h in homes if h and h['Name']]
+        homes = [h for h in homes if h and h['Name'] and on_this_street(h['Name'], street)]
         if homes:
             return homes
     return []

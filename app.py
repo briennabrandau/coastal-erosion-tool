@@ -522,7 +522,7 @@ def area_guesses(props, street_name, town):
     placed = props.dropna(subset=['Lon', 'Lat']) if {'Lon', 'Lat'} <= set(props.columns) else props.iloc[:0]
     length = coast_length_ft(placed) if len(placed) else None
     if length:
-        guesses['own-length'] = length
+        guesses['own-length'] = min(length, MAX_LENGTH_FT)
         guesses['own-visits'] = visits_guess(length)
     return guesses
 

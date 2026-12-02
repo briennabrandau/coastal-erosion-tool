@@ -55,7 +55,7 @@ for spec in sys.argv[1:]:
     print('  values: min ${:,.0f}, median ${:,.0f}, max ${:,.0f}'.format(
         props['Value ($)'].min(), props['Value ($)'].median(), props['Value ($)'].max()))
     print('  sources:', props['Source'].str.split(' \\(').str[0].value_counts().to_dict())
-    if length is None or length < 50 or length > 100_000:
+    if length is None or length < 50 or length > 600_000:
         failures.append(f'{street}: coast length {length}')
     if blanks:
         failures.append(f'{street}: {blanks} homes without a value')

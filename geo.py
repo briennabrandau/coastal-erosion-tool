@@ -140,7 +140,9 @@ def shift_inland(line, distance_m, inland_point):
         if not isinstance(part, LineString) or part.length == 0:
             continue
         left, right = part.offset_curve(distance_m), part.offset_curve(-distance_m)
-        moved.append(left if left.distance(inland_point) < right.distance(inland_point) else right)
+        chosen = left if left.distance(inland_point) < right.distance(inland_point) else right
+        # a wiggly line can come back in pieces: keep each piece
+        moved += [g for g in getattr(chosen, 'geoms', [chosen]) if isinstance(g, LineString) and not g.is_empty]
     return MultiLineString(moved) if moved else line
 
 

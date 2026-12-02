@@ -275,3 +275,28 @@ def test_armoring_in_front():
                                        LineString([(mid.x + 500, mid.y), (mid.x + 540, mid.y)])], crs=geo.CA_CRS)
     assert armor.protecting(walls, regions, lon, lat) == 'Revetment (rock)'
     assert armor.protecting(walls.iloc[[1]], regions, lon, lat) is None
+
+
+def test_street_matching():
+    """Searching Cliff Dr shouldn't pull in Opal Cliff Dr, and Neptune Ave shouldn't pull in Neptune Pl."""
+    import parcels
+    assert parcels.on_this_street('4930 Cliff Dr', 'Cliff Dr')
+    assert not parcels.on_this_street('4800 Opal Cliff Dr Apt 1', 'Cliff Dr')
+    assert parcels.on_this_street('602-4 Neptune Ave', 'Neptune Avenue')
+    assert not parcels.on_this_street('6921 Neptune Pl', 'Neptune Ave')
+
+
+def test_no_crash_or_nan_on_odd_inputs():
+    """Zero or missing rates, values and distances never crash or produce nan/inf in the answer."""
+    import math
+    import engine
+    name, props, s = engine.load_area(os.path.join(AREAS, 'Beach_Blvd_inputs.xlsx'))
+    odd = props.copy()
+    odd.loc[0, 'Value ($)'] = float('nan')
+    odd.loc[1, 'Distance (ft)'] = float('nan')
+    for change in [{'erosion_rate': 0}, {'beach_erosion_rate': 0}, {'beach_erosion_rate': float('nan')},
+                   {'erosion_rate': 0.01, 'erosion_starts': 2100}, {'rebuild_every': 0}]:
+        r = engine.run_scenario(odd, {**s, **change})
+        assert all(math.isfinite(v) for v in r['totals']) and 'nan' not in r['detail'] and 'inf' not in r['detail']
+        sens = engine.sensitivity(odd, {**s, **change})
+        assert not sens['Gap'].str.contains('inf|nan').any()

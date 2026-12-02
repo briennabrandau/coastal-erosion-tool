@@ -8,6 +8,7 @@ Main pieces, in the order they're used:
   who_is_affected  households, beach access and tax base for each option
   sensitivity      reruns everything with one assumption changed at a time
 """
+import numpy as np
 import pandas as pd
 
 BASE_YEAR = 2026
@@ -192,16 +193,21 @@ def yearly_costs(props, s, start=BASE_YEAR):
         if BASE_YEAR <= year <= END_YEAR:
             costs.loc[year, option] += amount
 
-    # Homes: lost when erosion arrives (waiting) or bought out early (retreat)
-    for _, p in props.iterrows():
-        lost = year_lost(p, s) + delay
-        sqft = p.get('Square feet')
-        if pd.isna(sqft):
-            sqft = s['default_sqft']
+    # Homes: lost when erosion arrives (waiting) or bought out early (retreat). Done for all homes
+    # at once (big stretches of coast have hundreds of homes, and this runs for every what-if test).
+    if len(props):
+        lost = np.array([year_lost(p, s) for _, p in props.iterrows()]) + delay
+        sqft = pd.to_numeric(props['Square feet'], errors='coerce').fillna(s['default_sqft']).to_numpy() \
+            if 'Square feet' in props else np.full(len(props), s['default_sqft'])
+        values = pd.to_numeric(props['Value ($)'], errors='coerce').fillna(0).to_numpy()
         demolition = sqft * s['demo_per_sqft']
-        add('Do nothing', lost, home_value(p) + demolition)
-        add('Managed retreat', max(lost - s['retreat_lead_years'], start),
-            home_value(p) * (1 + s['buyout_premium']) + demolition)
+        bought = np.maximum(lost - s['retreat_lead_years'], start)
+        for option, years, amounts in [('Do nothing', lost, values + demolition),
+                                       ('Managed retreat', bought, values * (1 + s['buyout_premium']) + demolition)]:
+            inside = (years >= BASE_YEAR) & (years <= END_YEAR)
+            column = np.zeros(len(YEARS))
+            np.add.at(column, (years[inside] - BASE_YEAR).astype(int), amounts[inside])
+            costs[option] += column
 
     # Street and pipes (use the area's rate)
     street_year = street_year_lost(s) + delay
