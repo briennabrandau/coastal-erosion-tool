@@ -1,0 +1,75 @@
+## What this tool is, and isn't
+
+A **screening tool**: a fast, transparent first look at whether a stretch of California coast should wait, armor (rock revetment or concrete seawall), add sand, or plan a managed retreat, and when to start. It uses public data and simple, stated formulas. It is **not** an engineering study, a flood model, or a substitute for a city's vulnerability assessment. Use it to frame the decision and the questions to ask, then confirm with a site-specific study.
+
+## How it works
+
+**1. When erosion reaches each home**
+
+- **Year reached** = start year + distance ÷ erosion rate.
+- **Distance** is measured to the cliff edge when one is entered (a building is condemned when the cliff edge reaches it; counted from today), otherwise to the USGS 2016 shoreline (counted from 2016, or from the year an existing wall is expected to fail).
+- **Erosion rate** at each home = (distance to the 1998 shoreline, or 2002 in Northern California − distance to the 2016 shoreline) ÷ years between surveys. Rates of zero or less (shorelines held in place by a wall) fall back to the area's rate. The *Erosion speed* slider multiplies every rate.
+- The street and the pipes under it use the area's rate.
+- **Projected rates (optional):** instead of measured history, each home's rate can come from the USGS CoSMoS-COAST model's 2100 shoreline with 0.5, 1 or 2 m of sea-level rise (Case 3: erosion not stopped by walls, beaches not assumed to grow). The rate is how far the shoreline moves between the model's starting line and its 2100 line, measured along the line from the shore to the home, divided by the 80 years from 2020 to 2100.
+
+**2. What each option costs, every year from 2026 to 2100**
+
+| Option | Costs counted |
+|---|---|
+| Wait (do nothing) | Each home's value plus demolition, in the year erosion reaches it; the street and pipes when reached; storm repairs to an existing wall until it fails |
+| Managed retreat | Buying each home out (value + buyout premium) plus demolition, a set number of years before erosion arrives; moving the street and pipes; removing existing armor |
+| Rock revetment / concrete seawall | Building now and rebuilding on a cycle; the value of beach visits lost once the beach in front of the wall is gone (year = 2017 + beach width ÷ beach erosion rate) |
+| Beach nourishment | Refilling the beach with sand on a cycle, sooner if erosion speeds up; homes, street and beach are kept while the sand keeps coming |
+
+**3. Today's dollars.** Each year's cost is divided by (1 + discount rate)^(year − 2026) and added up. A 3% rate is standard for public projects.
+
+**4. The answer**
+
+- **Recommendation:** the cheapest option other than waiting, and whether it beats waiting by 2100.
+- **Acting becomes cheaper in:** the first year from which the running total for acting stays below waiting.
+- **Start planning by:** the earlier of that year and the first loss minus the buyout lead time.
+- **Warning sign:** act when the cliff edge or shoreline is within (erosion rate × lead time) of the first building.
+- **Phased plan:** tries "add sand until year *T*, then wait, retreat or armor" for every *T* in 5-year steps and reports the cheapest.
+- **What-if tests:** the whole model is rerun with one assumption changed at a time (sea-level scenario, erosion 20% and 40% slower or 2x faster, beach value $10 or $0, all costs halved or doubled, 30% buyout premium, and wall failure years where relevant). The saving range shown with the answer is the lowest and highest saving across these tests.
+
+**5. Who's affected**
+
+- **Households:** housing units in homes reached by 2100 (apartment buildings list their unit counts).
+- **Property tax:** 1% of the value of homes lost, California's base rate under Proposition 13, shared by the county, city, schools and special districts. The city's share uses the statewide average for cities of about 20%. Market values are used, so this is an upper limit.
+- **Beach lost:** the year the beach in front of a wall disappears, and the yearly beach visits affected.
+
+## How we checked it
+
+- **Matches the City of Pacifica's 2018 study:** armoring favored at Esplanade, retreat favored over armoring at Beach Boulevard.
+- **Matches what happened at Broad Beach:** homeowners built a rock revetment, the tool's answer.
+- **Backtest of the erosion rate:** with the rate published before 1998 (1.5–2 ft/yr), the Esplanade coast would have been predicted to move about 30 ft by 2016. It actually moved 33–104 ft, about twice as far. That is why the tool uses the most recent measured rates, and includes an "erosion 2x faster" test.
+- **Backtest of the distance:** the apartments at 310–330 Esplanade were condemned in 2016 when the cliff edge was about 38 ft away but the waterline was still about 220 ft away. Measuring to the waterline would have predicted the loss about 30 years late, so cliff-top homes are measured to the cliff edge.
+
+## Limitations
+
+- Erosion is treated as steady. Real cliffs fail in sudden episodes during storms and El Niño winters, so dates are estimates within several years.
+- **Flooding and storm surge are not modeled**, only the coast moving inland.
+- With measured rates, sea-level rise is represented by speeding up today's erosion. The CoSMoS-COAST option uses a physical model instead, but as a steady average from 2020 to 2100, so it understates late-century erosion and overstates early erosion when sea-level rise accelerates.
+- Home values for the test areas are public market estimates (apartments use an income approach). Homes found from LA County records use assessed values, which are often far below market value for long-owned homes, so losses look smaller.
+- Unit costs come from the City of Pacifica's 2018 study (Northern California) and one Malibu sand project. Local costs can differ a lot.
+- Permitting, legal limits on armoring, and funding availability are not modeled, but they often decide what is possible.
+- Address locations can sit tens of feet from buildings, which shifts distances. Measure cliff-edge distances in Google Maps for important buildings.
+
+## Data sources
+
+- Projected 2100 shorelines: Vitousek, Vos, Splinter, O'Neill, Foxgrover, Hayden, Barnard & Erikson (2023), *Projections of shoreline change for California due to 21st century sea-level rise*, U.S. Geological Survey, [doi:10.5066/P9CJMB2H](https://doi.org/10.5066/P9CJMB2H)
+- Shorelines and change rates: Barnard, Smith & Foxgrover (2020), *California shorelines and shoreline change data, 1998–2016*, U.S. Geological Survey, [doi:10.5066/P91QSGXF](https://doi.org/10.5066/P91QSGXF)
+- Unit costs and exposed assets: City of Pacifica, *Sea-Level Rise Vulnerability Assessment* and *Adaptation Plan* (Environmental Science Associates, 2018)
+- Historical bluff retreat at Pacifica: Hapke et al., *Sea-cliff erosion at Pacifica, California, caused by 1997–98 El Niño storms*, [USGS](https://pubs.usgs.gov/publication/70033640)
+- Value of a beach visit ($39.49 per person per day, 2015 dollars): California Coastal Commission, [*Improved Valuation of Impacts to Recreation*](https://documents.coastal.ca.gov/assets/ecology/BeachValuationNOAADeliverableSubmitted_092815.pdf) (2015)
+- Property tax rules and city share: Legislative Analyst's Office, [*Common Claims About Proposition 13*](https://lao.ca.gov/publications/report/3497) (2016)
+- Sand project cost: Broad Beach, Malibu (~$31M), news coverage
+- Property values: Realtor.com estimates; apartment rents and sizes from LoopNet listings
+- Home records for new areas in Los Angeles County: LA County Assessor parcel map (public map service), assessed land and building values, building size and housing units
+- Address lookup: ArcGIS World Geocoder, with OpenStreetMap as a backup
+
+## How to cite
+
+Brandau, B. (2026). *Coastal Erosion Decision Tool* [software]. https://coastal-erosion-tool.streamlit.app
+
+The code is open source under the MIT License. See the GitHub repository for the full code, tests and data.

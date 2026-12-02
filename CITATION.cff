@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this tool, please cite it as below."
+title: "Coastal Erosion Decision Tool"
+abstract: "A screening tool that compares waiting, rock revetment, concrete seawall, beach nourishment and managed retreat for a stretch of California coast, year by year through 2100, using USGS shoreline data."
+authors:
+  - family-names: Brandau
+    given-names: Brienna
+    affiliation: "University of California, Berkeley"
+type: software
+license: MIT
+url: "https://coastal-erosion-tool.streamlit.app"
+repository-code: "https://github.com/briennabrandau/coastal-erosion-tool"
+date-released: 2026-12-01
+version: 1.0.0
