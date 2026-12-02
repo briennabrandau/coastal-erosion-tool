@@ -579,7 +579,8 @@ def fill_market_values(found, street, town):
 def paste_values():
     """Fill values by pasting a street's page from a real estate site (copied by the person, not fetched)."""
     import values
-    with st.expander('📋 Paste values from a real estate site'):
+    with st.expander('Advanced'):
+        html('<p><b>Paste values from a real estate site</b></p>')
         html('<p class="small">Open the street on a site like Realtor.com or Zillow (e.g. its property records '
              'page), select all (Cmd/Ctrl + A), copy, and paste here. The tool picks out each address and its '
              'estimated value and fills in the homes it matches. These are market estimates, not assessed '
