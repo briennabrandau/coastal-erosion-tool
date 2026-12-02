@@ -73,3 +73,14 @@ def test_street_cliff_distance_is_used_when_given():
     s = {'street_distance_ft': 170, 'erosion_starts': 2016}
     assert street_distance_and_start(s) == (170, 2016)
     assert street_distance_and_start({**s, 'street_cliff_distance_ft': 60}) == (60, 2026)
+
+
+def test_sand_and_phased_plan():
+    from engine import best_pathway, sand_costs, with_defaults
+    s = with_defaults({'nourish_per_ft': 1000, 'nourish_every': 10, 'length_ft': 100})
+    costs = sand_costs(s, until=2050)
+    assert list(costs[costs > 0].index) == [2026, 2036, 2046]     # every 10 years, before 2050
+    assert costs.sum() == 3 * 1000 * 100
+    _, props, settings = load_area(os.path.join(AREAS, 'Broad_Beach_inputs.xlsx'))
+    plan = best_pathway(props, settings)
+    assert 2031 <= plan['switch_year'] <= 2095

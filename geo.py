@@ -78,8 +78,65 @@ def auto_measure(props, city, regions, progress=None):
             continue
         dist, rate = measure(regions, *coords)
         rates.append(rate)
+        props.loc[i, 'Lon'], props.loc[i, 'Lat'] = coords   # kept for the map
         if pd.isna(row['Distance (ft)']):
             props.loc[i, 'Distance (ft)'] = dist
         if pd.isna(row.get('Erosion rate (ft/yr)')):
             props.loc[i, 'Erosion rate (ft/yr)'] = rate
     return props, rates, not_found
+
+
+# ---------- For the map ----------
+def address_of(name):
+    """'OceanAire (100 Esplanade) - front third' -> '100 Esplanade'; plain addresses pass through."""
+    import re
+    inside = re.search(r'\((\d+[^)]*)\)', str(name))
+    return inside.group(1) if inside else str(name)
+
+
+def geocode_many(names, city, workers=8):
+    """Look up many addresses at once. Returns {name: (lon, lat) or None}."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(workers) as pool:
+        found = pool.map(lambda n: geocode(f"{address_of(n)}, {city}"), names)
+    return dict(zip(names, found))
+
+
+def lines_near(regions, lon_min, lat_min, lon_max, lat_max, margin_m=400):
+    """The 1998/2002 and 2016 shorelines inside a box, in the California map projection.
+    Returns (old_line, new_line, old_year) clipped to the box, or None if no region covers it."""
+    from shapely.geometry import box
+    corners = gpd.GeoSeries([Point(lon_min, lat_min), Point(lon_max, lat_max)], crs=4326).to_crs(CA_CRS)
+    (x1, y1), (x2, y2) = [(p.x, p.y) for p in corners]
+    area = box(min(x1, x2) - margin_m, min(y1, y2) - margin_m, max(x1, x2) + margin_m, max(y1, y2) + margin_m)
+    for region, old, new, old_year in regions:
+        clipped = new.intersection(area)
+        if not clipped.is_empty:
+            return old.intersection(area), clipped, old_year
+    return None
+
+
+def shift_inland(line, distance_m, inland_point):
+    """Move a shoreline `distance_m` toward `inland_point` (a projected point on land)."""
+    from shapely.geometry import LineString, MultiLineString
+    parts = list(line.geoms) if isinstance(line, MultiLineString) else [line]
+    moved = []
+    for part in parts:
+        if not isinstance(part, LineString) or part.length == 0:
+            continue
+        left, right = part.offset_curve(distance_m), part.offset_curve(-distance_m)
+        moved.append(left if left.distance(inland_point) < right.distance(inland_point) else right)
+    return MultiLineString(moved) if moved else line
+
+
+def to_paths(line):
+    """Projected (Multi)LineString -> list of [[lon, lat], ...] paths for drawing."""
+    from shapely.geometry import LineString, MultiLineString
+    if line is None or line.is_empty:
+        return []
+    parts = list(line.geoms) if hasattr(line, 'geoms') else [line]
+    parts = [p for p in parts if isinstance(p, LineString) and not p.is_empty]
+    if not parts:
+        return []
+    lonlat = gpd.GeoSeries(parts, crs=CA_CRS).to_crs(4326)
+    return [[list(c) for c in part.coords] for part in lonlat]

@@ -14,10 +14,10 @@ import matplotlib.pyplot as plt
 from engine import OPTIONS
 
 # One fixed color per option, so an option looks the same in every chart
-COLORS = dict(zip(OPTIONS, ['#257de0', '#f47230', '#00b894', '#f2a600']))
+COLORS = dict(zip(OPTIONS, ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac']))
 TEXT, MUTED, GRID = '#191919', '#666666', '#e5e5e5'
 # Dark version for the web app: same hues, steps that read on a dark background
-DARK_COLORS = dict(zip(OPTIONS, ['#338ced', '#e76624', '#00a888', '#d28e05']))
+DARK_COLORS = dict(zip(OPTIONS, ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b']))
 DARK_INK = ('#e4edf6', '#8199b0', '#17304a')   # text, muted, grid
 
 

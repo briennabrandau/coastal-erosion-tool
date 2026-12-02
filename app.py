@@ -31,6 +31,8 @@ SLIDERS = [
     ('erosion_factor', 'Erosion speed (x the measured rate)', 0.5, 2.5, 0.1, 'x'),
     ('revetment_per_ft', 'Rock revetment cost ($ per foot)', 2000, 20000, 250, '$'),
     ('seawall_per_ft', 'Concrete seawall cost ($ per foot)', 5000, 40000, 500, '$'),
+    ('nourish_per_ft', 'Adding sand: cost per foot of beach, each time ($)', 1000, 15000, 250, '$'),
+    ('nourish_every', 'Sand added every (years)', 2, 20, 1, 'yrs'),
     ('value_per_visit', 'Value of one beach visit ($)', 0, 100, 1, '$'),
     ('buyout_premium', 'Buyout premium on top of home value (%)', 0, 50, 1, '%'),
     ('retreat_lead_years', 'Buy homes out this many years early', 0, 30, 1, 'yrs'),
@@ -53,8 +55,14 @@ def html(text):
 
 
 def money(amount):
-    """36,029,989 -> '$36M'; smaller amounts stay exact."""
-    return f"${amount / 1e6:,.0f}M" if abs(amount) >= 1e6 else f"${amount:,.0f}"
+    """36,029,989 -> '$36M', 1,567,657 -> '$1.6M', 313,531 -> '$314K'."""
+    if abs(amount) >= 1e7:
+        return f"${amount / 1e6:,.0f}M"
+    if abs(amount) >= 1e6:
+        return f"${amount / 1e6:,.1f}M"
+    if abs(amount) >= 1e3:
+        return f"${amount / 1e3:,.0f}K"
+    return f"${amount:,.0f}"
 
 
 def go(page):
@@ -167,7 +175,8 @@ def demo_steps(name, props, result, flips, tests):
          "Costs, erosion speed, beach value and more are on the left. Move one and the whole answer updates. "
          "We just set erosion to 0.6x (40% slower than measured). Look at what it does to the answer."),
         ('How sure is it?',
-         f"The answer holds in {tests - flips} of {tests} what-if tests (see the tabs below the answer). "
+         f"The tool reruns everything {tests} more times, changing one assumption each time, and gets the same "
+         f"answer in {tests - flips} of them. The dropdown under the answer shows which ones flip it. "
          "Now it's yours: pick an area at the top, or build your own."),
     ]
 
@@ -294,11 +303,126 @@ def own_area():
         return None
     rates = ready[engine.RATE_COLUMN][ready[engine.RATE_COLUMN] > 0]
     area_rate = float(rates.median()) if not rates.empty else 1.0
-    s = {**defaults, 'area_name': name, 'erosion_rate': area_rate, 'erosion_starts': int(starts),
+    s = {**defaults, 'city': city, 'area_name': name, 'erosion_rate': area_rate, 'erosion_starts': int(starts),
          'length_ft': length, 'street_distance_ft': street, 'beach_width_ft': beach_width,
          'beach_erosion_rate': area_rate, 'beach_visits': visits}
     props = ready.assign(**{'Square feet': None}).reset_index(drop=True)
     return name, props, s
+
+
+def what_if_list(sens):
+    """The sensitivity table as a short list: which tests keep the answer and which flip it."""
+    rows = []
+    for _, row in sens.iloc[1:].iterrows():   # row 0 is the base case
+        if row['Answer flips?'] == 'YES':
+            rows.append(f'<li class="flip"><b>✕ {row["Test"]}</b><span>answer becomes {"wait" if row["Cheapest"] == "Do nothing" else row["Cheapest"].lower()}</span></li>')
+        else:
+            rows.append(f'<li class="hold"><b>✓ {row["Test"]}</b><span>same answer</span></li>')
+    return f'<ul class="whatifs">{"".join(rows)}</ul>'
+
+
+# ---------- Tabs: plan, map, who's affected ----------
+def plan_tab(props, s, result):
+    """The recommended plan as a timeline, the warning sign to watch for, and the phased alternative."""
+    t = engine.triggers(props, s, result)
+    best = result['best_action']
+    action_word = {'Managed retreat': 'start buyouts', 'Beach nourishment': 'start adding sand'}.get(best, 'build it')
+    steps = [(engine.BASE_YEAR, 'Start monitoring',
+              'Measure the beach width and the cliff edge or shoreline once a year, and after big storms.')]
+    steps.append((t['plan_by'], f'Start planning {best.lower()}', 'Studies, permits and funding take years, '
+                  'especially for walls in California.'))
+    if t['act_by']:
+        steps.append((t['act_by'], f'{best} becomes cheaper than waiting', f'By now, {action_word}.'))
+    else:
+        steps.append(('2100', 'Waiting stays cheaper with these settings',
+                      f'Keep {best.lower()} ready as the fallback and re-check every few years.'))
+    steps.append((t['first_loss'], 'First building or street reached if nothing is done', ''))
+    steps.sort(key=lambda x: int(x[0]))
+    items = ''.join(f'<li><span class="yr">{y}</span><div><b>{title}</b><p class="small">{text}</p></div></li>'
+                    for y, title, text in steps)
+    html(f'<ol class="timeline">{items}</ol>')
+    html(f"""<div class="trigger"><div class="eyebrow">Warning sign to watch for</div>
+    <p>Don't just wait for the date. Act when the cliff edge or shoreline gets within about
+    <b>{t['distance_trigger_ft']} ft</b> of the first building. That's {s['retreat_lead_years']} years of erosion
+    at {t['rate_ft_per_year']} ft per year, the time needed to plan and carry out {best.lower()}.</p></div>""")
+
+    phased = engine.best_pathway(props, s)
+    single = result['totals'][best]
+    gap = phased['total'] / single - 1
+    verdict = (f"That's <b>{-gap:.0%} cheaper</b> than {best.lower()} on its own." if gap < 0 else
+               f"That's {gap:.0%} more than {best.lower()} on its own, so starting with sand doesn't pay off here.")
+    html(f"""<div class="phased"><div class="eyebrow">Phased option</div>
+    <p><b>Add sand every {phased['every']} years until {phased['switch_year']}, then
+    {phased['then'].lower().replace('do nothing', 'let erosion continue')}.</b>
+    About {money(phased['refill_cost'])} per refill. Total {money(phased['total'])} in today's dollars. {verdict}</p>
+    <p class="small">The tool tried switching every 5 years from {engine.BASE_YEAR + 5} to 2095, to every option,
+    and this was the cheapest phased plan.</p></div>""")
+
+
+@st.cache_data(persist='disk', show_spinner=False)
+def find_on_map(names, city):
+    import geo
+    return geo.geocode_many(list(names), city)
+
+
+def map_tab(props, s):
+    import mapview
+    city = s.get('city')
+    missing = props[props['Lat'].isna()]['Name'] if 'Lat' in props else props['Name']
+    coords = {}
+    if len(missing):
+        if not isinstance(city, str) or not city:
+            st.info('Add the city and state to place these homes on the map.')
+            return
+        with st.spinner('Finding the homes on the map (first time only)...'):
+            coords = find_on_map(tuple(missing), city)
+    deck, old_year = mapview.build(props, s, coords, shorelines())
+    if deck is None:
+        st.warning("Couldn't place these addresses on the map right now.")
+        return
+    st.pydeck_chart(deck, height=520)
+    bands = ''.join(f'<span><i class="dot" style="background:rgb({c[0]},{c[1]},{c[2]})"></i>{label}</span>'
+                    for _, label, c in mapview.BANDS)
+    lines = ''.join(f'<span><i class="line" style="background:rgb({c[0]},{c[1]},{c[2]})"></i>{label}</span>'
+                    for label, (c, _) in [(f'{old_year or "Older"} shoreline', mapview.LINES['old']),
+                                          ('2016 shoreline', mapview.LINES['2016']),
+                                          ('Projected 2050', mapview.LINES['2050']),
+                                          ('Projected 2100', mapview.LINES['2100'])])
+    html(f'<div class="legend"><b>Homes reached</b>{bands}</div><div class="legend"><b>Shorelines</b>{lines}</div>')
+    html('<p class="small">Projected shorelines move the 2016 line inland at the current erosion speed. '
+         'Homes measured to a cliff edge can be reached before the shoreline arrives.</p>')
+
+
+def affected_tab(props, s):
+    """Who loses what under each option: homes, the public beach, and the tax base."""
+    table, totals = engine.who_is_affected(props, s)
+    city_share = totals['tax'] * engine.CITY_SHARE_OF_BASE_TAX
+    renters = (f"{totals['in_apartments']:,.0f} of them live in apartment buildings, so most are renters."
+               if totals['in_apartments'] else 'All are single homes.')
+    html(f"""<div class="impact">
+      <div><h4>Households</h4><p><b>{totals['households']:,.0f}</b> lose their homes by 2100 if nothing is
+        done. {renters}</p></div>
+      <div><h4>Property tax</h4><p>Up to <b>{money(totals['tax'])} a year</b> stops coming in once those homes
+        are gone. The city's own share is roughly <b>{money(city_share)} a year</b>; the rest goes to the county,
+        schools and special districts.</p></div>
+      <div><h4>Beach lost</h4><p>A wall would leave no public beach by <b>{totals['beach_gone']}</b>, taking
+        away about <b>{s['beach_visits']:,.0f} beach visits a year</b>.</p></div>
+    </div>""")
+
+    rows = ''.join(
+        f"<tr><td><b>{r['Option']}</b></td><td>{r['Households displaced by 2100']:,.0f}"
+        f"{' (' + r['When'] + ')' if r['When'] != '-' else ''}</td><td>{r['Public beach']}</td>"
+        f"<td>{money(r['Property tax base lost ($/yr)']) + '/yr' if r['Property tax base lost ($/yr)'] else 'none'}</td>"
+        f"<td>{r['Street']}</td></tr>"
+        for _, r in table.iterrows())
+    html(f"""<h4 class="sub">Option by option</h4><table class="compare"><thead><tr><th>Option</th>
+    <th>Households who have to move</th><th>Public beach</th><th>Tax base lost</th><th>Street</th></tr></thead>
+    <tbody>{rows}</tbody></table>""")
+    html('<p class="small">Property tax: California limits the base rate to 1% of a home\'s assessed value '
+         '(Proposition 13), shared by the county, city, schools and special districts. Cities get about 20% on '
+         'average statewide (Legislative Analyst\'s Office), though it varies a lot by city. This uses market '
+         'value, and homes owned for years are assessed lower, so treat it as an upper limit. Voter-approved '
+         'bonds add a little on top and aren\'t included.</p>')
 
 
 # ---------- Tool page ----------
@@ -346,13 +470,22 @@ def tool():
             <p class="lead">{result['detail']}</p>
             <div class="stats"><div><b>{result['plan_by']}</b><span>start planning by</span></div>
             <div><b>{result['first_loss']}</b><span>first loss if waiting</span></div>{third}</div>
-            <p class="small holds">Holds in {tests - flips} of {tests} what-if tests.</p>""")
+            <p class="small holds">Same answer in {tests - flips} of {tests} what-if tests, each changing one
+            assumption.</p>""")
+            with st.expander('See the what-if tests'):
+                html(what_if_list(sens))
 
         with st.container(key='details'):
-            tabs = st.tabs(['Cost over time', "What's at risk", 'What would change the answer'])
+            tabs = st.tabs(['Plan & triggers', 'Map', "Who's affected", 'Cost over time', "What's at risk"])
             with tabs[0]:
-                st.pyplot(report.cost_chart(result, dark=True))
+                plan_tab(props, s, result)
             with tabs[1]:
+                map_tab(props, s)
+            with tabs[2]:
+                affected_tab(props, s)
+            with tabs[3]:
+                st.pyplot(report.cost_chart(result, dark=True))
+            with tabs[4]:
                 if at_risk.empty:
                     st.write('Nothing is reached by erosion before 2100 with these settings.')
                 else:
@@ -360,11 +493,6 @@ def tool():
                     st.dataframe(at_risk.drop(columns='Decade'), hide_index=True, width='stretch',
                                  column_config={'Value ($)': st.column_config.NumberColumn(format='$%,.0f'),
                                                 'Erosion rate (ft/yr)': st.column_config.NumberColumn(format='%.2f')})
-            with tabs[2]:
-                st.caption('Each row reruns everything with one assumption changed. "YES" means the cheapest '
-                           'option changes.')
-                st.dataframe(sens, hide_index=True, width='stretch',
-                             column_config={'Cost ($)': st.column_config.NumberColumn(format='$%,.0f')})
         st.download_button('📄 Download a report of this answer',
                            report.build_report(name, result, at_risk, sens, 'Custom'),
                            f"{name} report.html", mime='text/html')

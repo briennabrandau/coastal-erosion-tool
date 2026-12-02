@@ -11,9 +11,13 @@ Helps a California coastal community decide whether to **wait, build a rock reve
    - **Waiting:** homes, streets and pipes lost as erosion reaches them, plus storm repairs to any old seawall
    - **Rock revetment / concrete seawall:** building and rebuilding the wall every 20 years, plus the beach lost in front of it
    - **Managed retreat:** buying out homes 10 years before erosion arrives, moving the street and pipes, removing old armor
+   - **Beach nourishment (adding sand):** refilling the beach every 7 years (sooner if erosion speeds up), which holds the shoreline and keeps the beach. Default cost is an estimate from Broad Beach's ~$31M project.
 
    Each year's cost is converted to today's dollars (3% discount rate) and summed.
-4. **Recommend:** the cheapest action (armor or retreat), whether it beats waiting, and the year to start planning. A sensitivity test shows which assumptions would change the answer.
+4. **Plan:** a timeline (start monitoring, start planning, act, first loss), a warning sign to watch for (how close the cliff edge or shoreline can get before acting), and the best **phased plan**: add sand until a switch year, then wait, retreat or armor.
+5. **Who's affected:** households displaced (and how many are in apartment buildings, so likely renters), property tax base lost (1% of value), and when walls would remove the public beach.
+6. **Map:** each home colored by when erosion reaches it, with the 1998/2002 and 2016 shorelines and projected 2050 and 2100 shorelines.
+7. **Recommend:** the cheapest action (armor or retreat), whether it beats waiting, and the year to start planning. A sensitivity test shows which assumptions would change the answer.
 
 ## Use it
 
@@ -42,6 +46,7 @@ What this means:
 | `engine.py` | The cost model: loads an area, runs the comparison, recommendation, losses by decade, sensitivity test |
 | `validate.py` | Checks a spreadsheet before it runs and explains any problems in plain language |
 | `report.py` | Charts and the downloadable one-page report |
+| `mapview.py` | The map |
 | `backtest.py` | Tests the erosion-rate assumption against what happened 1998–2016 |
 | `geo.py` | Address lookup and shoreline measuring for the whole California coast |
 | `areas/` | One spreadsheet per stretch of coast, plus a blank template |
