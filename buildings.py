@@ -18,12 +18,13 @@ OVERPASS_SERVERS = ['https://overpass-api.de/api/interpreter',
 SKIP = {'garage', 'garages', 'shed', 'carport', 'roof', 'hut', 'kiosk', 'toilets', 'service'}
 
 
-def overpass(query):
-    """Run an OpenStreetMap query, trying each server in turn until one answers."""
+def overpass(query, servers=None, wait=20):
+    """Run an OpenStreetMap query, trying each server in turn until one answers.
+    servers: how many of the servers to try (all by default); wait: seconds to wait for each."""
     last_error = None
-    for url in OVERPASS_SERVERS:
+    for url in OVERPASS_SERVERS[:servers]:
         try:
-            r = requests.post(url, data={'data': query}, timeout=(6, 20),   # give up on a busy server fast
+            r = requests.post(url, data={'data': query}, timeout=(6, wait),   # give up on a busy server fast
                               headers={'User-Agent': 'coastal-erosion-decision-tool'})
             r.raise_for_status()
             return r.json()
@@ -169,7 +170,7 @@ def footprints(south, west, north, east):
     from shapely.geometry import Polygon
     query = f'[out:json][timeout:30];way["building"]({south},{west},{north},{east});out geom tags;'
     shapes, levels = [], []
-    for e in overpass(query).get('elements', []):
+    for e in overpass(query, servers=2, wait=12).get('elements', []):   # sizes are a nice-to-have: don't wait long
         points = [(p['lon'], p['lat']) for p in e.get('geometry', [])]
         if len(points) < 4:
             continue

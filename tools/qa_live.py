@@ -38,11 +38,15 @@ for spec in sys.argv[1:]:
     print(f'\n=== {street}, {city} ({county}) — {took:.0f}s')
     for e in at.exception:
         failures.append(f'{street}: EXCEPTION {e.value[:300]}')
+        print('  EXCEPTION', e.value, '\n   ', '\n    '.join(e.stack_trace[-12:]))
     for m in list(at.success) + list(at.warning) + list(at.error):
         print('  message:', plain(m.value)[:600])
     if props is None or props.empty:
         failures.append(f'{street}: no homes found')
         continue
+    log = at.session_state['finder_log'] if 'finder_log' in at.session_state else []
+    slow = [(round(b[0] - a[0], 1), a[1][:70]) for a, b in zip(log, log[1:]) if b[0] - a[0] > 5]
+    print('  slow steps:', slow)
     blanks = int(props['Value ($)'].isna().sum())
     cliffs = int(props['Distance to cliff edge (ft)'].notna().sum())
     walls = int(props['Armoring'].notna().sum()) if 'Armoring' in props else 0

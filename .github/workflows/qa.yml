@@ -20,3 +20,5 @@ jobs:
       - run: |
           IFS=';' read -ra list <<< "${{ inputs.streets }}"
           python tools/qa_live.py "${list[@]}"
+      - if: always()
+        run: python tools/debug_parcels.py "Neptune Ave|Encinitas|San Diego"

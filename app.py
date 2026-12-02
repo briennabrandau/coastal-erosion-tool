@@ -7,6 +7,7 @@ Run it with:  streamlit run app.py
 import base64
 import io
 import os
+import time
 
 import pandas as pd
 import streamlit as st
@@ -576,13 +577,13 @@ def own_area():
         for key, value in st.session_state.pop('own_pending', {}).items():
             st.session_state[key] = value
         st.session_state.setdefault('own-length', 1000)
-        st.session_state['own-length'] = max(st.session_state['own-length'], 50)   # walls can't be free
+        st.session_state['own-length'] = min(max(st.session_state['own-length'], 50), MAX_LENGTH_FT)   # walls can't be free
         st.session_state.setdefault('own-street-ft', 200)
         st.session_state.setdefault('own-beach-ft', TYPICAL_BEACH_FT)
         st.session_state.setdefault('own-visits', visits_guess(st.session_state['own-length']))
         st.session_state.setdefault('own-starts', 2016)
         c, d, e = st.columns(3)
-        length = c.number_input('Length of coast (ft)', 50, 100_000, step=100, key='own-length',
+        length = c.number_input('Length of coast (ft)', 50, MAX_LENGTH_FT, step=100, key='own-length',
                                 help='How long this stretch is along the shore. Walls are priced per foot, so this '
                                      'sets what a wall costs. Filled in from the homes found.')
         street = d.number_input('Street to shoreline (ft)', 0, 5000, step=10, key='own-street-ft',
@@ -633,6 +634,7 @@ def own_area():
 
 
 FRONTAGE_FT = 60   # shoreline in front of one building, when the homes are too close together to measure
+MAX_LENGTH_FT = 600_000   # about 115 miles: longer than any one stretch someone would study at once
 
 
 def coast_length_ft(homes):
@@ -815,7 +817,12 @@ def county_finder(street, town, county):
             import geo
             import parcels
             bar = st.progress(0.0, text='Starting...')
-            step = lambda fraction, text: bar.progress(min(max(fraction, 0.0), 1.0), text=text)
+            log = st.session_state['finder_log'] = []   # (seconds, step) so slow steps can be spotted
+            started = time.time()
+
+            def step(fraction, text):
+                bar.progress(min(max(fraction, 0.0), 1.0), text=text)
+                log.append((round(time.time() - started, 1), text))
             homes, source = [], 'county'
             if county.strip().lower().replace(' county', '') in ('', 'los angeles', 'la'):
                 try:   # Los Angeles County: values, sizes and units from county records

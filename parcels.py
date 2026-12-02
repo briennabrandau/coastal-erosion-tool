@@ -15,6 +15,7 @@ SERVICE = ('https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/
 FIELDS = ['SitusAddress', 'SitusCity', 'Roll_LandValue', 'Roll_ImpValue', 'Roll_Year', 'UseDescription'] + \
          [f'Units{i}' for i in range(1, 6)] + [f'SQFTmain{i}' for i in range(1, 6)]
 PAGE = 1000   # the service returns at most 1,000 parcels per request
+MIN_HOME_VALUE = 10_000   # parcels assessed below this aren't homes (common areas, strips)
 
 
 def _query(where, service=SERVICE, fields=FIELDS):
@@ -54,6 +55,8 @@ def to_home(feature):
     building = a.get('Roll_ImpValue') or 0
     if building <= 0:
         return None   # empty lot
+    if (a.get('Roll_LandValue') or 0) + building < MIN_HOME_VALUE:
+        return None   # a strip, common area or easement with a token value, not a home
     rings = (feature.get('geometry') or {}).get('rings')
     center = Polygon(rings[0]).centroid if rings else None
     units = sum(a.get(f'Units{i}') or 0 for i in range(1, 6)) or 1
