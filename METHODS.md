@@ -75,3 +75,14 @@ A **screening tool**: a fast, transparent first look at whether a stretch of Cal
 Brandau, B. (2026). *Coastal Erosion Decision Tool* [software]. https://coastal-erosion-tool.streamlit.app
 
 The code is open source under the MIT License. See the GitHub repository for the full code, tests and data.
+
+## Cliff edges anywhere in California
+
+For homes on a bluff, the threat is the cliff edge, not the waterline. When homes are found or measured,
+the tool looks for a cliff edge between each home and the water in USGS's statewide cliff map
+(Hapke & Reid, Open-File Report 2007-1112: cliff edges traced from 1998–2002 lidar, with retreat rates
+measured since the 1930s every 20 m). It moves the edge forward to today at that stretch's retreat rate,
+and uses the cliff retreat rate for the home. Homes with no mapped cliff in front of them, or a gap in
+the map, keep the shoreline distance. A hand-measured cliff distance always wins.
+Limits: the edges are 1998–2002, so today's position is estimated; long-term average rates miss
+sudden collapses and the effect of walls built since.

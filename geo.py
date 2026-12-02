@@ -155,3 +155,25 @@ def to_paths(line):
         return []
     lonlat = gpd.GeoSeries(parts, crs=CA_CRS).to_crs(4326)
     return [[list(c) for c in part.coords] for part in lonlat]
+
+
+def fill_cliffs(props, regions, cliff_data):
+    """Fill blank cliff-edge distances (and use the cliff's retreat rate) for homes on a bluff,
+    from the USGS statewide cliff edges. Homes with no cliff between them and the water are left as is.
+    Returns (props, number of homes filled)."""
+    import cliffs
+    props = props.copy()
+    if 'Distance to cliff edge (ft)' not in props:
+        props['Distance to cliff edge (ft)'] = float('nan')
+    filled = 0
+    shore = lambda lon, lat: measure(regions, lon, lat)[0]
+    for i, row in props.iterrows():
+        if pd.notna(row['Distance to cliff edge (ft)']) or pd.isna(row.get('Lon')) or pd.isna(row.get('Lat')):
+            continue
+        found = cliffs.cliff_at(cliff_data, row['Lon'], row['Lat'], shore)
+        if found:
+            props.loc[i, 'Distance to cliff edge (ft)'], cliff_rate = found
+            if cliff_rate > 0:
+                props.loc[i, 'Erosion rate (ft/yr)'] = cliff_rate
+            filled += 1
+    return props, filled

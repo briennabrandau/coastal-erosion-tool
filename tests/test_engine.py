@@ -197,3 +197,16 @@ def test_size_factors():
     assert f[0] == 1.0 and abs(f[2] - 2.0) < 1e-9          # 4x the lot -> 2x the value
     assert abs(f[3] - (4000 / 5000) ** 0.5) < 1e-9         # each unit gets half the building's lot
     assert f[5] == 1.0                                     # unknown size: typical value
+
+
+def test_statewide_cliffs():
+    """USGS cliff edges: a Capitola bluff home gets a cliff distance; a beach home and a gap in the map don't."""
+    import cliffs
+    import geo
+    data = cliffs.load(os.path.join(AREAS, '..', 'cliffs'))
+    regions = geo.load_shorelines(os.path.join(AREAS, '..', 'shorelines'))
+    shore = lambda lon, lat: geo.measure(regions, lon, lat)[0]
+    distance, rate = cliffs.cliff_at(data, -121.9655, 36.9625, shore)       # Opal Cliff Dr, Capitola
+    assert 40 < distance < 80 and 0 <= rate < 1
+    assert cliffs.cliff_at(data, -118.848, 34.0335, shore) is None          # Broad Beach: a beach, no cliff
+    assert cliffs.cliff_at(data, -122.49306, 37.65378, shore) is None       # Esplanade: gap in the 1998 map

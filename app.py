@@ -27,7 +27,7 @@ def load_fresh(names):
         module._file_time = changed
 
 
-load_fresh(['engine', 'geo', 'validate', 'report', 'cosmos', 'parcels', 'buildings', 'mapview'])
+load_fresh(['engine', 'geo', 'validate', 'report', 'cosmos', 'cliffs', 'parcels', 'buildings', 'mapview', 'market', 'values'])
 import engine   # noqa: E402
 import report   # noqa: E402
 
@@ -118,6 +118,13 @@ def load_style():
 def shorelines():
     import geo   # only needed for measuring, so loaded only when used
     return geo.load_shorelines(SHORELINES)
+
+
+@st.cache_resource(show_spinner=False)
+def cliff_data():
+    """USGS cliff edges and retreat rates for the whole California coast (None if the files are missing)."""
+    import cliffs
+    return cliffs.load(os.path.join(HERE, 'cliffs'))
 
 
 def template_settings():
@@ -474,6 +481,7 @@ def own_area():
             props, _, not_found = geo.auto_measure(table, city, shorelines(),
                                                    progress=lambda f, text: bar.progress(f, text))
             bar.empty()
+            props, _ = geo.fill_cliffs(props, shorelines(), cliff_data())
             st.session_state.own_props = props
             st.session_state.own_pending = area_guesses(props, street_name, town)
             if not_found:
@@ -644,6 +652,7 @@ def county_finder(street, town, county):
                 return
             found = pd.DataFrame(kept).sort_values('Name').reset_index(drop=True)
             found[engine.CLIFF_COLUMN] = float('nan')
+            found, on_cliffs = geo.fill_cliffs(found, regions, cliff_data())
             value_note = ''
             if source != 'county':   # no values on these maps: fill them in automatically
                 found, value_note = fill_market_values(found, street, town)
@@ -652,7 +661,10 @@ def county_finder(street, town, county):
             st.session_state.finder_source = source
             st.session_state.value_note = value_note
             st.session_state.county_note = (f"Added {len(found)} {dict(county='homes', state='parcels').get(source, 'buildings')} "
-                                            f"within {max_ft} ft of the shoreline, out of {len(homes)} along {street}.")
+                                            f"within {max_ft} ft of the shoreline, out of {len(homes)} along {street}."
+                                            + (f" {on_cliffs} are on a bluff: their cliff-edge distance and "
+                                               "cliff retreat rate come from USGS's statewide cliff map."
+                                               if on_cliffs else ''))
             st.rerun()
         if st.session_state.get('county_note'):
             st.success(st.session_state.county_note)
