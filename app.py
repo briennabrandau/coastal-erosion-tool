@@ -11,8 +11,25 @@ import os
 import pandas as pd
 import streamlit as st
 
-import engine
-import report
+
+
+def load_fresh(names):
+    """Import the tool's own modules, reloading any whose file changed since it was last loaded.
+
+    The hosted app keeps modules in memory between updates, so without this a new engine.py or
+    buildings.py pushed to GitHub isn't used until the app is rebooted."""
+    import importlib
+    for name in names:   # dependencies first, so modules that import them get the new version
+        module = importlib.import_module(name)
+        changed = os.path.getmtime(module.__file__)
+        if getattr(module, '_file_time', changed) != changed:
+            module = importlib.reload(module)
+        module._file_time = changed
+
+
+load_fresh(['engine', 'geo', 'validate', 'report', 'cosmos', 'parcels', 'buildings', 'mapview'])
+import engine   # noqa: E402
+import report   # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AREAS = os.path.join(HERE, 'areas')
