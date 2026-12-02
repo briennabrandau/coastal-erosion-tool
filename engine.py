@@ -16,6 +16,8 @@ YEARS = list(range(BASE_YEAR, END_YEAR + 1))
 OPTIONS = ['Do nothing', 'Managed retreat', 'Rock revetment', 'Concrete seawall', 'Beach nourishment']
 SWITCH_TO = ['Do nothing', 'Managed retreat', 'Rock revetment', 'Concrete seawall']  # after a sand phase
 WHOLE_NUMBER_SETTINGS = ['erosion_starts', 'rebuild_every', 'retreat_lead_years', 'nourish_every']
+MIN_RATE = 0.01       # ft/yr: slowest erosion the tool works with (a rate of 0 would mean dividing by zero)
+NEVER = 9999          # 'year lost' for a home that can't be placed (no distance measured): never counted
 
 # Settings older spreadsheets may not have
 DEFAULTS = {
@@ -56,6 +58,12 @@ def with_defaults(s):
     for key in WHOLE_NUMBER_SETTINGS:
         if key in s:
             s[key] = int(s[key])
+    # rates the math divides by: never missing, zero or negative
+    s['erosion_rate'] = max(float(s.get('erosion_rate', 1.0)), MIN_RATE)
+    s['beach_erosion_rate'] = max(float(s.get('beach_erosion_rate', s['erosion_rate'])), MIN_RATE)
+    for key in ('rebuild_every', 'nourish_every', 'years_between_storms'):
+        if key in s:
+            s[key] = max(int(s[key]), 1)
     return s
 
 
@@ -71,9 +79,9 @@ def erosion_rate_at(home, s):
     Rates of zero or less (shoreline held by armor, or growing) fall back to the
     area rate, which for armored areas is the "if the wall fails" rate."""
     rate = home.get(RATE_COLUMN)
-    if pd.isna(rate) or rate <= 0:
+    if rate is None or pd.isna(rate) or rate <= 0:
         rate = s['erosion_rate']
-    return rate * s.get('erosion_factor', 1.0)
+    return max(rate, MIN_RATE) * s.get('erosion_factor', 1.0)
 
 
 def area_rate(s):
@@ -103,7 +111,9 @@ def street_distance_and_start(s):
 
 
 def year_reached(distance_ft, erosion_rate, start_year):
-    return round(start_year + distance_ft / erosion_rate)
+    if pd.isna(distance_ft):
+        return NEVER
+    return round(start_year + max(distance_ft, 0) / max(erosion_rate, MIN_RATE))
 
 
 def year_lost(home, s):
@@ -112,6 +122,12 @@ def year_lost(home, s):
     counted as this year, not a past year that the costs would skip."""
     distance, start = distance_and_start(home, s)
     return max(year_reached(distance, erosion_rate_at(home, s), start), BASE_YEAR)
+
+
+def home_value(home):
+    """A home's value, 0 if it's blank (so one missing value can't turn every total into nothing)."""
+    value = home.get('Value ($)')
+    return 0.0 if value is None or pd.isna(value) else float(value)
 
 
 def already_reached(props, s):
@@ -183,9 +199,9 @@ def yearly_costs(props, s, start=BASE_YEAR):
         if pd.isna(sqft):
             sqft = s['default_sqft']
         demolition = sqft * s['demo_per_sqft']
-        add('Do nothing', lost, p['Value ($)'] + demolition)
+        add('Do nothing', lost, home_value(p) + demolition)
         add('Managed retreat', max(lost - s['retreat_lead_years'], start),
-            p['Value ($)'] * (1 + s['buyout_premium']) + demolition)
+            home_value(p) * (1 + s['buyout_premium']) + demolition)
 
     # Street and pipes (use the area's rate)
     street_year = street_year_lost(s) + delay
@@ -224,7 +240,7 @@ def run_scenario(props, s):
     best = actions.index[0]
     loss_years = [year_lost(p, s) for _, p in props.iterrows()] + [street_year_lost(s)]
     first_loss = min(loss_years)
-    plan_by = max(first_loss - s['retreat_lead_years'], BASE_YEAR)
+    plan_by = max(first_loss - s['retreat_lead_years'], BASE_YEAR)   # may be after 2100: nothing reached by then
 
     act_cheaper = cumulative['Do nothing'] > cumulative[best]
     tipping = None
@@ -240,9 +256,18 @@ def run_scenario(props, s):
         headline = f"{best}"
         detail = (f"Cheaper than waiting from {tipping} on, saving ${waiting - actions[best]:,.0f} "
                   f"in today's dollars. Start planning by {plan_by}.")
+    elif first_loss > END_YEAR:
+        headline = "Wait and monitor"
+        detail = (f"Erosion doesn't reach any home or the street before 2100 at these rates, so waiting costs "
+                  f"the least. Check again every few years, and plan {best.lower()} if erosion speeds up.")
+    elif waiting <= 0:
+        headline = "Wait and monitor"
+        detail = (f"Waiting costs almost nothing here through 2100. Prepare {best.lower()} as the fallback "
+                  f"and start planning by {plan_by}.")
     else:
         headline = "Wait and monitor"
-        detail = (f"Waiting is {actions[best] / waiting - 1:.0%} cheaper than {best.lower()} for now. "
+        extra = actions[best] / waiting - 1
+        detail = (f"Waiting costs less for now: {best.lower()} would cost {extra:.0%} more. "
                   f"Prepare {best.lower()} as the fallback and start planning by {plan_by}.")
 
     return {
@@ -292,7 +317,7 @@ def triggers(props, s, result):
 def who_is_affected(props, s):
     """For each option: households displaced, beach access, and property tax base lost by 2100."""
     s = with_defaults(s)
-    lost = [(year_lost(p, s), units(p), p['Value ($)'], units(p) > 1)
+    lost = [(year_lost(p, s), units(p), home_value(p), units(p) > 1)
             for _, p in props.iterrows()]
     by_2100 = [x for x in lost if x[0] <= END_YEAR]
     households = sum(x[1] for x in by_2100)
@@ -368,7 +393,8 @@ def sensitivity(props, base):
         base_winner = base_winner or winner
         rows.append({
             'Test': label, 'Cheapest': winner, 'Cost ($)': round(totals.iloc[0]),
-            'Runner-up': runner_up, 'Gap': f"{totals.iloc[1] / totals.iloc[0] - 1:.0%}",
+            'Runner-up': runner_up,
+            'Gap': f"{totals.iloc[1] / totals.iloc[0] - 1:.0%}" if totals.iloc[0] > 0 else 'next costs more',
             'Answer flips?': 'YES' if winner != base_winner else '',
             # how much the recommended action saves vs. waiting under this test (negative = waiting cheaper)
             'Saving vs waiting ($)': round(totals['Do nothing'] - totals[action]),

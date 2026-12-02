@@ -191,7 +191,7 @@ def footer():
 def defaults_table():
     """Every default value, what it means and where it comes from (read from the blank template)."""
     table = pd.read_excel(os.path.join(AREAS, 'BLANK_Area_Template.xlsx'), sheet_name='Settings')
-    table = table.dropna(subset=['Setting'])
+    table = table.dropna(subset=['Setting', 'What it means'])   # skips the template's instruction line
     table = table[~table['Setting'].isin(['area_name', 'city'])]
     rows = ''
     for _, r in table.iterrows():
@@ -303,7 +303,19 @@ def tab_label(area):
         st.session_state.get('own_areas', {}).get(area, {})
     street, town = saved.get('county-street', ''), saved.get('county-city', '')
     named = saved.get('own_name') or ', '.join(x.strip().title() for x in (street, town) if x and x.strip())
-    return named or f"New area {area.split('-')[1]}"
+    if not named:
+        return f"New area {area.split('-')[1]}"
+    earlier = [t for t in tabs()[:tabs().index(area)] if is_own(t)] if area in tabs() else []
+    same = sum(1 for t in earlier if tab_label_plain(t) == named)
+    return f'{named} ({same + 1})' if same else named
+
+
+def tab_label_plain(area):
+    """An own area's name without the number added to tell repeats apart."""
+    saved = st.session_state if area == st.session_state.get('active_area') else \
+        st.session_state.get('own_areas', {}).get(area, {})
+    street, town = saved.get('county-street', ''), saved.get('county-city', '')
+    return saved.get('own_name') or ', '.join(x.strip().title() for x in (street, town) if x and x.strip())
 
 
 def select_area(new):
@@ -794,7 +806,8 @@ def county_finder(street, town, county):
         html('<p class="small">Finds every home on the street above and keeps the ones near the shoreline. '
              'In Los Angeles County (including Malibu) it also fills in assessed values from county records; '
              'elsewhere you type the values in.</p>')
-        max_ft = st.number_input('Within this far of the shoreline (ft)', 50, 2000, 400, 50, key='county-ft')
+        st.session_state.setdefault('county-ft', 400)
+        max_ft = st.number_input('Within this far of the shoreline (ft)', 50, 2000, step=50, key='county-ft')
         if st.button('Find homes', disabled=not (street and (town or county)), key='county-go'):
             import buildings
             import geo
@@ -876,7 +889,8 @@ def county_finder(street, town, county):
                          f'{"have" if blanks != 1 else "has"} no value. Type them in, or fill them all with one '
                          'typical price:</p>')
                     c, d = st.columns([2, 1])
-                    typical = c.number_input('Typical home value ($)', 0, 100_000_000, 1_500_000, 50_000,
+                    st.session_state.setdefault('typical-value', 1_500_000)
+                    typical = c.number_input('Typical home value ($)', 0, 100_000_000, step=50_000,
                                              key='typical-value', label_visibility='collapsed')
                     if d.button('Fill blank values', key='fill-values', width='stretch'):
                         table = st.session_state.own_props.copy()
@@ -902,6 +916,28 @@ def what_if_list(sens):
     return f'<ul class="whatifs">{"".join(rows)}</ul>'
 
 
+def year_text(year):
+    """A year for display: 'Now' for this year or earlier, 'After 2100' past the end of the comparison."""
+    if year is None:
+        return '-'
+    if year <= engine.BASE_YEAR:
+        return 'Now'
+    if year > engine.END_YEAR:
+        return 'After 2100'
+    return str(year)
+
+
+def phased_plan_text(phased):
+    """The phased plan in one plain sentence: how many sand refills, from when, then what."""
+    n, every, switch = phased['refills'], phased['every'], phased['switch_year']
+    then = phased['then'].lower().replace('do nothing', 'let erosion continue')
+    if n <= 1:   # the switch comes before a second refill would be due
+        return f'Add sand once now ({engine.BASE_YEAR}), which holds the shoreline until {switch}, then {then}.'
+    last = engine.BASE_YEAR + (n - 1) * every
+    return (f'Add sand {n} times, every {every} years from now ({engine.BASE_YEAR} to {last}), '
+            f'which holds the shoreline until {switch}, then {then}.')
+
+
 # ---------- Tabs: plan, map, who's affected ----------
 def plan_tab(props, s, result):
     """The recommended plan as a timeline, the warning sign to watch for, and the phased alternative."""
@@ -917,7 +953,12 @@ def plan_tab(props, s, result):
     else:
         steps.append(('2100', 'Waiting stays cheaper with these settings',
                       f'Keep {best.lower()} ready as the fallback and re-check every few years.'))
-    steps.append((t['first_loss'], 'First building or street reached if nothing is done', ''))
+    if t['first_loss'] <= engine.END_YEAR:
+        steps.append((t['first_loss'], 'First building or street reached if nothing is done', ''))
+    else:
+        steps.append(('2100', 'No building or street reached before 2100',
+                      'At these erosion rates. Keep measuring: a faster rate brings this date forward.'))
+    steps = [x for x in steps if int(x[0]) <= engine.END_YEAR]
     steps.sort(key=lambda x: int(x[0]))
     items = ''.join(f'<li><span class="yr">{y}</span><div><b>{title}</b><p class="small">{text}</p></div></li>'
                     for y, title, text in steps)
@@ -935,14 +976,7 @@ def plan_tab(props, s, result):
                    f"That's {gap:.0%} more than {best.lower()} on its own, so starting with sand doesn't pay off here.")
     else:
         verdict = ''
-    n, every, switch = phased['refills'], phased['every'], phased['switch_year']
-    then = phased['then'].lower().replace('do nothing', 'let erosion continue')
-    if n <= 1:   # the switch comes before a second refill would be due
-        plan = f'Add sand once now ({engine.BASE_YEAR}), which holds the shoreline until {switch}, then {then}.'
-    else:
-        last = engine.BASE_YEAR + (n - 1) * every
-        plan = (f'Add sand {n} times, every {every} years from now ({engine.BASE_YEAR} to {last}), '
-                f'which holds the shoreline until {switch}, then {then}.')
+    plan = phased_plan_text(phased)
     html(f"""<div class="phased"><div class="eyebrow">Phased option</div>
     <p><b>{plan}</b> About {money(phased['refill_cost'])} per refill. Total {money(phased['total'])} in today's
     dollars. {verdict}</p>
@@ -1190,17 +1224,19 @@ def tool():
             demo_banner(demo_steps(name, props, result, flips, tests))
         if result['act_now']:
             third = f"<div><b>{money(result['savings'])}</b><span>saved vs. waiting</span></div>"
-        else:
+        elif result['totals']['Do nothing'] > 0:
             gap = result['totals'][result['best_action']] / result['totals']['Do nothing'] - 1
-            third = f"<div><b>{gap:.0%}</b><span>waiting is cheaper than {result['best_action'].lower()}</span></div>"
+            third = f"<div><b>+{gap:.0%}</b><span>{result['best_action'].lower()} costs more than waiting</span></div>"
+        else:
+            third = f"<div><b>{money(result['totals'][result['best_action']])}</b><span>cost of {result['best_action'].lower()}</span></div>"
         low, high = engine.saving_range(sens)
         range_text = (f"Saving from {result['best_action'].lower()} vs. waiting, across the what-if tests: "
                       f"<b>{signed(low)} to {signed(high)}</b> (below zero means waiting is cheaper).")
         with st.container(key='result'):
             html(f"""<div class="eyebrow">{name}</div><h2>{result['headline']}</h2>
             <p class="lead">{result['detail']}</p>
-            <div class="stats"><div><b>{result['plan_by']}</b><span>start planning by</span></div>
-            <div><b>{'Now' if result['first_loss'] <= engine.BASE_YEAR else result['first_loss']}</b><span>first loss if waiting</span></div>{third}</div>
+            <div class="stats"><div><b>{year_text(result['plan_by'])}</b><span>start planning by</span></div>
+            <div><b>{year_text(result['first_loss'])}</b><span>first loss if waiting</span></div>{third}</div>
             <p class="small holds">{range_text}</p>
             <p class="small holds">Same answer in {tests - flips} of {tests} what-if tests, each changing one
             assumption.</p>{close_call_note(result['totals'])}{already_note(props, s)}""")
@@ -1240,11 +1276,10 @@ def report_plan_html(props, s, result):
     _, who = engine.who_is_affected(props, s)
     phased = cached_pathway(props, s)
     act = f"acting becomes cheaper than waiting in {t['act_by']}; " if t['act_by'] else ''
-    return (f"<h2>Plan and warning sign</h2><p>Start monitoring now; start planning by {t['plan_by']}; {act}"
-            f"first loss if nothing is done: {t['first_loss']}. Act when the cliff edge or shoreline is within about "
-            f"{t['distance_trigger_ft']} ft of the first building.</p>"
-            f"<p>Best phased plan: add sand every {phased['every']} years until {phased['switch_year']}, then "
-            f"{phased['then'].lower()} (total {money(phased['total'])} in today's dollars).</p>"
+    return (f"<h2>Plan and warning sign</h2><p>Start monitoring now; start planning by "
+            f"{year_text(t['plan_by']).lower()}; {act}first loss if nothing is done: {year_text(t['first_loss']).lower()}. "
+            f"Act when the cliff edge or shoreline is within about {t['distance_trigger_ft']} ft of the first building.</p>"
+            f"<p>Best phased plan: {phased_plan_text(phased)} Total {money(phased['total'])} in today's dollars.</p>"
             f"<h2>Who's affected</h2><p>{who['households']:,.0f} households lose their homes by 2100 if nothing is "
             f"done ({who['in_apartments']:,.0f} in apartment buildings). Up to {money(who['tax'])} a year of property "
             f"tax base lost (city share roughly {money(who['tax'] * engine.CITY_SHARE_OF_BASE_TAX)}). A wall would "
