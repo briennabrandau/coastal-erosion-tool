@@ -43,3 +43,14 @@ for _, row in filled.iterrows():   # the ground profile behind each answer, for 
     heights = bluff.elevations([(p.x, p.y) for p in points])
     print(f"{row['Name']}: shoreline {shore(row['Lon'], row['Lat']):.0f} ft; profile (m: height):",
           ', '.join(f'{d}:{h:.1f}' if h is not None else f'{d}:-' for d, h in zip(distances, heights)))
+
+import armor  # noqa: E402
+
+placed = pd.DataFrame(rows)
+if not placed.empty:
+    pad = 0.003
+    walls = armor.fetch(placed['Lon'].min() - pad, placed['Lat'].min() - pad,
+                        placed['Lon'].max() + pad, placed['Lat'].max() + pad)
+    print(f'armoring lines in the area: {len(walls)}')
+    for _, row in placed.iterrows():
+        print(f"  {row['Name']}: {armor.protecting(walls, regions, row['Lon'], row['Lat'])}")
