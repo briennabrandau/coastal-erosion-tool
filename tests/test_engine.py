@@ -126,3 +126,11 @@ def test_whole_coast_building_count():
     assert list(found['address']) == ['near']
     households, others, _ = buildings.household_count(found, listed_households=10)
     assert households == 11 and others == 1
+
+
+def test_street_pattern_matches_both_spellings():
+    import re
+    from buildings import street_pattern
+    pattern = street_pattern('Cliff Dr')
+    assert re.match(pattern, 'Cliff Drive', re.I) and re.match(pattern, 'cliff dr', re.I)
+    assert not re.match(pattern, 'Cliffwood Avenue', re.I)

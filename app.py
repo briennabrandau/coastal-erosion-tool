@@ -422,22 +422,39 @@ def coast_length_ft(homes):
 
 
 def county_finder(city):
-    """Los Angeles County only: find every home on a street and fill in values, sizes and distances."""
-    with st.expander('🏠 Find homes automatically (Los Angeles County, including Malibu)'):
-        html('<p class="small">Looks up every home on a street in the county\'s public parcel records '
-             '(assessed value, size, housing units) and keeps the ones near the shoreline.</p>')
+    """Find every home along a street and fill in distances and erosion rates.
+
+    Los Angeles County (including Malibu): values, sizes and housing units from the county's
+    parcel records. Anywhere else: buildings from OpenStreetMap, with values typed in."""
+    with st.expander('🏠 Find homes automatically'):
+        html('<p class="small">Finds every home along a street and keeps the ones near the shoreline. '
+             'In Los Angeles County (including Malibu) it also fills in assessed values from county records; '
+             'elsewhere you type the values in.</p>')
         a, b = st.columns([2, 1])
         street = a.text_input('Street', placeholder='e.g. Broad Beach Rd', key='county-street')
         max_ft = b.number_input('Within this far of the shoreline (ft)', 50, 2000, 400, 50, key='county-ft')
         if st.button('Find homes', disabled=not (street and city), key='county-go'):
+            import buildings
             import geo
             import parcels
+            source = 'county'
             try:
-                with st.spinner('Searching county parcel records...'):
+                with st.spinner('Searching Los Angeles County parcel records...'):
                     homes = parcels.homes_on_street(street, city)
-            except Exception as error:
-                st.error(f"Couldn't reach the county's parcel records right now ({error}). Try again in a minute.")
-                return
+            except Exception:
+                homes = []
+            if not homes:
+                source = 'osm'
+                try:
+                    with st.spinner('Searching OpenStreetMap for buildings along that street...'):
+                        homes = buildings.homes_near_street(street, city)
+                except Exception as error:
+                    st.error(f"Couldn't reach OpenStreetMap right now ({error}). Try again in a minute.")
+                    return
+                if homes is None:
+                    st.warning(f"Couldn't find a street called \"{street}\" in {city} on OpenStreetMap. "
+                               "Check the spelling, or try the full name (e.g. Cliff Drive).")
+                    return
             regions = shorelines()
             kept = []
             for h in homes:
@@ -445,21 +462,34 @@ def county_finder(city):
                 if distance <= max_ft:
                     kept.append({**h, 'Distance (ft)': distance, engine.RATE_COLUMN: rate})
             if not kept:
-                st.warning(f'Found {len(homes)} homes on {street}, but none within {max_ft} ft of the shoreline.')
+                st.warning(f'Found {len(homes)} buildings along {street}, but none within {max_ft} ft of the shoreline.')
                 return
             found = pd.DataFrame(kept).sort_values('Name').reset_index(drop=True)
             found[engine.CLIFF_COLUMN] = float('nan')
             st.session_state['own-length'] = coast_length_ft(found)
             st.session_state.own_props = found
-            st.session_state.county_note = (f"Added {len(found)} homes within {max_ft} ft of the shoreline, "
-                                            f"out of {len(homes)} on {street}.")
+            st.session_state.finder_source = source
+            st.session_state.county_note = (f"Added {len(found)} {'homes' if source == 'county' else 'buildings'} "
+                                            f"within {max_ft} ft of the shoreline, out of {len(homes)} along {street}.")
             st.rerun()
         if st.session_state.get('county_note'):
             st.success(st.session_state.county_note)
-            html('<p class="small">Values are <b>assessed values</b>, which under Proposition 13 rise at most 2% '
-                 'a year from the purchase price, so long-owned homes show far less than they\'d sell for. That '
-                 'makes losses look smaller (and makes the property tax figures exact). Edit any value in the '
-                 'table if you have a market estimate. Distances are from the center of each parcel.</p>')
+            if st.session_state.get('finder_source') == 'osm':
+                html('<p class="small">These come from OpenStreetMap, which has no home values. Type each value '
+                     'into the table, or fill every blank one with a typical value for the area:</p>')
+                c, d = st.columns([2, 1])
+                typical = c.number_input('Typical home value ($)', 0, 100_000_000, 1_500_000, 50_000,
+                                         key='typical-value', label_visibility='collapsed')
+                if d.button('Fill blank values', key='fill-values', width='stretch'):
+                    table = st.session_state.own_props.copy()
+                    table['Value ($)'] = table['Value ($)'].fillna(typical)
+                    st.session_state.own_props = table
+                    st.rerun()
+            else:
+                html('<p class="small">Values are <b>assessed values</b>, which under Proposition 13 rise at most 2% '
+                     'a year from the purchase price, so long-owned homes show far less than they\'d sell for. '
+                     'That makes losses look smaller (and makes the property tax figures exact). Edit any value '
+                     'in the table if you have a market estimate. Distances are from the center of each parcel.</p>')
 
 
 def what_if_list(sens):

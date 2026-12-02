@@ -86,3 +86,54 @@ def household_count(found, listed_households):
     extra = unlisted['units'].fillna(1).sum()
     unknown_apartments = int(((unlisted['kind'] == 'apartments') & unlisted['units'].isna()).sum())
     return listed_households + extra, len(unlisted), unknown_apartments
+
+
+# ---------- Finding homes on a street anywhere (no values) ----------
+def street_pattern(street):
+    """'Cliff Dr' -> a case-insensitive pattern matching 'Cliff Drive' or 'Cliff Dr' in OpenStreetMap."""
+    import re
+    from parcels import SUFFIXES
+    words = str(street).replace('.', '').split()
+    if not words:
+        return None
+    last = words[-1].upper()
+    full = {v: k for k, v in SUFFIXES.items()}
+    if last in SUFFIXES or last in full:
+        long_form = last if last in SUFFIXES else full[last]
+        short_form = SUFFIXES[long_form]
+        base = ' '.join(re.escape(w) for w in words[:-1])
+        return f'^{base} ({long_form.title()}|{short_form.title()})$'
+    return f"^{' '.join(re.escape(w) for w in words)}( .*)?$"
+
+
+def street_box(street, city):
+    """Bounding box (south, west, north, east) of a named street inside a city, from OpenStreetMap."""
+    place = city.split(',')[0].strip().replace('"', '')
+    query = (f'[out:json][timeout:60];area["boundary"="administrative"]["name"="{place}"]->.a;'
+             f'way["highway"]["name"~"{street_pattern(street)}",i](area.a);out geom;')
+    r = requests.post(OVERPASS, data={'data': query}, timeout=90,
+                      headers={'User-Agent': 'coastal-erosion-decision-tool'})
+    r.raise_for_status()
+    points = [(p['lat'], p['lon']) for e in r.json().get('elements', []) for p in e.get('geometry', [])]
+    if not points:
+        return None
+    lats, lons = zip(*points)
+    pad = 0.0015   # about 150 m, to include homes set back from the street
+    return min(lats) - pad, min(lons) - pad, max(lats) + pad, max(lons) + pad
+
+
+def homes_near_street(street, city):
+    """Buildings around a street anywhere in California (OpenStreetMap). No values: those are typed in.
+    Returns a list of homes (same columns as parcels.homes_on_street), or None if the street isn't found."""
+    box = street_box(street, city)
+    if box is None:
+        return None
+    found = fetch(*box)
+    homes = []
+    for i, b in found.iterrows():
+        homes.append({'Name': b['address'] or f"Building near {street.title()} #{i + 1}",
+                      'Value ($)': float('nan'), 'Square feet': None,
+                      'Housing units': b['units'] if pd.notna(b['units']) else 1,
+                      'Lon': b['lon'], 'Lat': b['lat'],
+                      'Source': 'OpenStreetMap building; value typed in'})
+    return homes
