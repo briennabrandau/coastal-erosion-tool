@@ -1049,10 +1049,20 @@ def apply_rate_source(props, s):
     return props, s, note
 
 
-@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
+MAX_BOX_DEG = 0.05   # about 5 km: bigger stretches are too much to ask OpenStreetMap for every time
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
 def osm_buildings(south, west, north, east):
+    """OpenStreetMap buildings in a box, remembered for a day, or None if the stretch is too big or the
+    servers are busy (also remembered, so a busy server doesn't slow down every slider move)."""
     import buildings
-    return buildings.fetch(south, west, north, east)
+    if north - south > MAX_BOX_DEG or east - west > MAX_BOX_DEG:
+        return None
+    try:
+        return buildings.fetch(south, west, north, east, servers=2, wait=15)
+    except Exception:
+        return None
 
 
 def whole_coast(props, s):
@@ -1062,10 +1072,13 @@ def whole_coast(props, s):
     if not coords:
         return None
     try:
+        def fetcher(*box):
+            found = osm_buildings(*(round(x, 4) for x in box))
+            if found is None:
+                raise RuntimeError('no OpenStreetMap buildings for this stretch')
+            return found
         with st.spinner('Counting every building along this stretch of coast...'):
-            return buildings.reached_by_2100(
-                props, s, coords, shorelines(),
-                fetcher=lambda *box: osm_buildings(*(round(x, 4) for x in box)))
+            return buildings.reached_by_2100(props, s, coords, shorelines(), fetcher=fetcher)
     except Exception:
         return None
 
@@ -1114,7 +1127,8 @@ def affected_tab(props, s):
         coast_note = 'OpenStreetMap shows no other buildings reached by 2100 along this stretch.'
         tax_note = ''
     else:
-        coast_note = "Only the listed homes are counted (couldn't reach OpenStreetMap to count the rest)."
+        coast_note = ("Only the listed homes are counted (OpenStreetMap was busy, or this stretch is too long "
+                      "to count every building).")
         tax_note = ''
     if households != totals['households']:   # show the whole-coast numbers in the table too
         for option in ('Do nothing', 'Managed retreat'):

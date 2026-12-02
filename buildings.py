@@ -33,11 +33,11 @@ def overpass(query, servers=None, wait=20):
     raise RuntimeError(f'all OpenStreetMap servers are busy right now ({last_error})')
 
 
-def fetch(south, west, north, east):
+def fetch(south, west, north, east, servers=None, wait=20):
     """Building centers and tags inside a box (lat/lon)."""
     query = (f'[out:json][timeout:30];way["building"]({south},{west},{north},{east});out center tags;')
     rows = []
-    for e in overpass(query).get('elements', []):
+    for e in overpass(query, servers=servers, wait=wait).get('elements', []):
         tags, center = e.get('tags', {}), e.get('center')
         kind = tags.get('building', 'yes')
         if not center or kind in SKIP:

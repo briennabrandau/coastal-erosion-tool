@@ -18,7 +18,7 @@ PAGE = 1000   # the service returns at most 1,000 parcels per request
 MIN_HOME_VALUE = 10_000   # parcels assessed below this aren't homes (common areas, strips)
 
 
-def _get(service, params, tries=3):
+def _get(service, params, tries=2):
     """One request to a county or state map service, retried when it's slow or busy."""
     for attempt in range(tries):
         try:
