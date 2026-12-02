@@ -23,7 +23,7 @@ def overpass(query):
     last_error = None
     for url in OVERPASS_SERVERS:
         try:
-            r = requests.post(url, data={'data': query}, timeout=90,
+            r = requests.post(url, data={'data': query}, timeout=(8, 35),   # give up on a busy server fast
                               headers={'User-Agent': 'coastal-erosion-decision-tool'})
             r.raise_for_status()
             return r.json()
@@ -34,7 +34,7 @@ def overpass(query):
 
 def fetch(south, west, north, east):
     """Building centers and tags inside a box (lat/lon)."""
-    query = (f'[out:json][timeout:60];way["building"]({south},{west},{north},{east});out center tags;')
+    query = (f'[out:json][timeout:30];way["building"]({south},{west},{north},{east});out center tags;')
     rows = []
     for e in overpass(query).get('elements', []):
         tags, center = e.get('tags', {}), e.get('center')
@@ -122,10 +122,16 @@ def street_pattern(street):
 
 
 def street_box(street, city):
-    """Bounding box (south, west, north, east) of a named street inside a city, from OpenStreetMap."""
-    place = city.split(',')[0].strip().replace('"', '')
-    query = (f'[out:json][timeout:60];area["boundary"="administrative"]["name"="{place}"]->.a;'
-             f'way["highway"]["name"~"{street_pattern(street)}",i](area.a);out geom;')
+    """Bounding box (south, west, north, east) of a named street near a city.
+
+    Finds the street's rough location with the address lookup first, then asks OpenStreetMap only
+    for streets with that name within 3 km, which is much faster than searching a whole city."""
+    spot = geo.geocode(f"{street}, {city}")
+    if spot is None:
+        return None
+    lon, lat = spot
+    query = (f'[out:json][timeout:30];way["highway"]["name"~"{street_pattern(street)}",i]'
+             f'(around:3000,{lat},{lon});out geom;')
     points = [(p['lat'], p['lon']) for e in overpass(query).get('elements', []) for p in e.get('geometry', [])]
     if not points:
         return None
