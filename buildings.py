@@ -1,0 +1,88 @@
+"""Every building along a stretch of coast, from OpenStreetMap, to count who's affected.
+
+The area spreadsheets list the homes with known values. This finds all the other buildings
+in the same stretch (OpenStreetMap footprints, via the free Overpass service) and works out
+which ones erosion reaches by 2100, so the household count covers the whole coast.
+"""
+import pandas as pd
+import requests
+
+import engine
+import geo
+
+OVERPASS = 'https://overpass-api.de/api/interpreter'
+SKIP = {'garage', 'garages', 'shed', 'carport', 'roof', 'hut', 'kiosk', 'toilets', 'service'}
+
+
+def fetch(south, west, north, east):
+    """Building centers and tags inside a box (lat/lon)."""
+    query = (f'[out:json][timeout:60];way["building"]({south},{west},{north},{east});out center tags;')
+    r = requests.post(OVERPASS, data={'data': query}, timeout=90,
+                      headers={'User-Agent': 'coastal-erosion-decision-tool'})
+    r.raise_for_status()
+    rows = []
+    for e in r.json().get('elements', []):
+        tags, center = e.get('tags', {}), e.get('center')
+        kind = tags.get('building', 'yes')
+        if not center or kind in SKIP:
+            continue
+        flats = pd.to_numeric(tags.get('building:flats'), errors='coerce')
+        rows.append({'lon': center['lon'], 'lat': center['lat'], 'kind': kind,
+                     'units': int(flats) if pd.notna(flats) and flats > 0 else None,
+                     'address': ' '.join(x for x in [tags.get('addr:housenumber'), tags.get('addr:street')] if x)})
+    return pd.DataFrame(rows, columns=['lon', 'lat', 'kind', 'units', 'address'])
+
+
+def cliff_gap_ft(props):
+    """How much closer the cliff edge is than the waterline, from homes that have both (0 if none)."""
+    both = props.dropna(subset=['Distance (ft)', engine.CLIFF_COLUMN])
+    if both.empty:
+        return 0.0
+    return float((both['Distance (ft)'] - both[engine.CLIFF_COLUMN]).median())
+
+
+def reached_by_2100(props, s, coords, regions, fetcher=fetch):
+    """All buildings in the stretch covered by the listed homes, with the year erosion reaches each.
+
+    Returns a table of buildings (lon, lat, kind, units, address, year, listed) or None if
+    the homes can't be placed. 'listed' is True for buildings that are already in the spreadsheet."""
+    pts = pd.DataFrame([{'name': n, 'lon': c[0], 'lat': c[1]} for n, c in coords.items() if c])
+    if pts.empty:
+        return None
+    rate = engine.area_rate(s)
+    gap = cliff_gap_ft(props)
+    start = max(s['erosion_starts'], engine.BASE_YEAR) if gap else s['erosion_starts']
+    reach_ft = rate * (engine.END_YEAR - start) + gap          # how far from the 2016 shoreline is reached
+    reach_m = reach_ft / geo.FT_PER_M
+
+    near = geo.lines_near(regions, pts['lon'].min(), pts['lat'].min(), pts['lon'].max(), pts['lat'].max(),
+                          margin_m=100)
+    if near is None:
+        return None
+    shoreline = near[1]
+    zone = shoreline.buffer(reach_m + 30, cap_style='flat')   # the strip erosion crosses by 2100
+    box = geo.gpd.GeoSeries([zone], crs=geo.CA_CRS).to_crs(4326).total_bounds
+    found = fetcher(box[1], box[0], box[3], box[2])
+    if found.empty:
+        return found.assign(year=[], listed=[])
+
+    where = geo.gpd.GeoSeries(geo.gpd.points_from_xy(found['lon'], found['lat']), crs=4326).to_crs(geo.CA_CRS)
+    homes = geo.gpd.GeoSeries(geo.gpd.points_from_xy(pts['lon'], pts['lat']), crs=4326).to_crs(geo.CA_CRS)
+    found['distance_ft'] = where.distance(shoreline).values * geo.FT_PER_M
+    found['year'] = [round(start + max(d - gap, 0) / rate) for d in found['distance_ft']]
+    found['listed'] = [homes.distance(p).min() < 25 for p in where]     # within 25 m of a listed home
+    # keep buildings on the land side: between the 2016 shoreline and where it would be in 2100
+    inland_line = geo.shift_inland(shoreline, reach_m, homes.union_all().centroid)
+    landward = (where.distance(inland_line) <= reach_m + 1).values
+    inside = where.within(zone).values & landward
+    return found[inside & (found['year'] <= engine.END_YEAR)].reset_index(drop=True)
+
+
+def household_count(found, listed_households):
+    """Households reached by 2100 along the whole stretch: the listed homes' count plus every other
+    building found (1 household each, or OpenStreetMap's flat count when given).
+    Returns (households, other_buildings, apartment_buildings_without_counts)."""
+    unlisted = found[~found['listed']]
+    extra = unlisted['units'].fillna(1).sum()
+    unknown_apartments = int(((unlisted['kind'] == 'apartments') & unlisted['units'].isna()).sum())
+    return listed_households + extra, len(unlisted), unknown_apartments

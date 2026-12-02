@@ -34,8 +34,8 @@ A **screening tool**: a fast, transparent first look at whether a stretch of Cal
 
 **5. Who's affected**
 
-- **Households:** housing units in homes reached by 2100 (apartment buildings list their unit counts).
-- **Property tax:** 1% of the value of homes lost, California's base rate under Proposition 13, shared by the county, city, schools and special districts. The city's share uses the statewide average for cities of about 20%. Market values are used, so this is an upper limit.
+- **Households:** housing units in listed homes reached by 2100 (apartment buildings list their unit counts), **plus every other building along the same stretch of coast** that erosion reaches by 2100, from OpenStreetMap building footprints. Each extra building counts as one household unless OpenStreetMap gives its number of flats, so apartment buildings without that count make the total low. Extra buildings are reached when the coast moves past them at the area's rate (cliff areas use the typical gap between the waterline and the cliff edge from the listed homes).
+- **Property tax:** 1% of the value of homes lost (extra buildings from OpenStreetMap use the typical listed home value, an estimate), California's base rate under Proposition 13, shared by the county, city, schools and special districts. The city's share uses the statewide average for cities of about 20%. Market values are used, so this is an upper limit.
 - **Beach lost:** the year the beach in front of a wall disappears, and the yearly beach visits affected.
 
 ## How we checked it
@@ -53,6 +53,7 @@ A **screening tool**: a fast, transparent first look at whether a stretch of Cal
 - Home values for the test areas are public market estimates (apartments use an income approach). Homes found from LA County records use assessed values, which are often far below market value for long-owned homes, so losses look smaller.
 - Unit costs come from the City of Pacifica's 2018 study (Northern California) and one Malibu sand project. Local costs can differ a lot.
 - Permitting, legal limits on armoring, and funding availability are not modeled, but they often decide what is possible.
+- Costs (the cheapest option) count only the listed homes, whose values are known. The household and tax counts in "Who's affected" cover every building along the stretch, so costs can understate losses where many unlisted homes are reached.
 - Address locations can sit tens of feet from buildings, which shifts distances. Measure cliff-edge distances in Google Maps for important buildings.
 
 ## Data sources
@@ -66,6 +67,7 @@ A **screening tool**: a fast, transparent first look at whether a stretch of Cal
 - Sand project cost: Broad Beach, Malibu (~$31M), news coverage
 - Property values: Realtor.com estimates; apartment rents and sizes from LoopNet listings
 - Home records for new areas in Los Angeles County: LA County Assessor parcel map (public map service), assessed land and building values, building size and housing units
+- Every building along the coast: OpenStreetMap building footprints (© OpenStreetMap contributors), via the Overpass service
 - Address lookup: ArcGIS World Geocoder, with OpenStreetMap as a backup
 
 ## How to cite

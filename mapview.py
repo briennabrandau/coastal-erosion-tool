@@ -61,8 +61,21 @@ def shoreline_paths(points, s, regions):
     return rows, old_year
 
 
-def build(props, s, coords, regions):
-    """Returns (pydeck map, old shoreline year) or (None, None) if no homes could be placed."""
+def other_points(others):
+    """Buildings not in the area's list (from OpenStreetMap) that erosion reaches by 2100."""
+    if others is None or others.empty:
+        return pd.DataFrame(columns=['lon', 'lat', 'name', 'color', 'value', 'when', 'year'])
+    rows = []
+    for _, b in others[~others['listed']].iterrows():
+        label, color = band(b['year'])
+        rows.append({'lon': b['lon'], 'lat': b['lat'], 'name': b['address'] or f"Building ({b['kind']})",
+                     'color': color, 'value': 'not in the list (no value)', 'when': label, 'year': str(b['year'])})
+    return pd.DataFrame(rows)
+
+
+def build(props, s, coords, regions, others=None):
+    """Returns (pydeck map, old shoreline year) or (None, None) if no homes could be placed.
+    others: extra buildings from OpenStreetMap, drawn as small outlined dots."""
     points = home_points(props, s, coords)
     if points.empty:
         return None, None
@@ -73,6 +86,9 @@ def build(props, s, coords, regions):
     layers = [
         pdk.Layer('LineLayer', segments, get_source_position='s', get_target_position='t',
                   get_color='color', get_width='width', pickable=True),
+        pdk.Layer('ScatterplotLayer', other_points(others), get_position='[lon, lat]', get_line_color='color',
+                  filled=False, stroked=True, line_width_min_pixels=2, get_radius=5, radius_min_pixels=3,
+                  radius_max_pixels=8, pickable=True),
         pdk.Layer('ScatterplotLayer', points, get_position='[lon, lat]', get_fill_color='color',
                   get_line_color=[5, 13, 23], line_width_min_pixels=1, stroked=True,
                   get_radius=9, radius_min_pixels=5, radius_max_pixels=14, pickable=True),

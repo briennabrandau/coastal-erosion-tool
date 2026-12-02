@@ -567,13 +567,34 @@ def apply_rate_source(props, s):
     return props, s, note
 
 
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
+def osm_buildings(south, west, north, east):
+    import buildings
+    return buildings.fetch(south, west, north, east)
+
+
+def whole_coast(props, s):
+    """Every building in this stretch that erosion reaches by 2100 (OpenStreetMap), or None."""
+    import buildings
+    coords = home_coords(props, s)
+    if not coords:
+        return None
+    try:
+        with st.spinner('Counting every building along this stretch of coast...'):
+            return buildings.reached_by_2100(
+                props, s, coords, shorelines(),
+                fetcher=lambda *box: osm_buildings(*(round(x, 4) for x in box)))
+    except Exception:
+        return None
+
+
 def map_tab(props, s):
     import mapview
     coords = home_coords(props, s)
     if coords is None:
         st.info('Add the city and state to place these homes on the map.')
         return
-    deck, old_year = mapview.build(props, s, coords, shorelines())
+    deck, old_year = mapview.build(props, s, coords, shorelines(), others=whole_coast(props, s))
     if deck is None:
         st.warning("Couldn't place these addresses on the map right now.")
         return
@@ -586,22 +607,46 @@ def map_tab(props, s):
                                           ('Projected 2050', mapview.LINES['2050']),
                                           ('Projected 2100', mapview.LINES['2100'])])
     html(f'<div class="legend"><b>Homes reached</b>{bands}</div><div class="legend"><b>Shorelines</b>{lines}</div>')
-    html('<p class="small">Projected shorelines move the 2016 line inland at the current erosion speed. '
-         'Homes measured to a cliff edge can be reached before the shoreline arrives.</p>')
+    html('<p class="small"><b>Filled dots</b> are the homes listed for this area, with their values. '
+         '<b>Small outlined dots</b> are the other buildings along this stretch that erosion reaches by 2100 '
+         '(from OpenStreetMap). Projected shorelines move the 2016 line inland at the current erosion speed; '
+         'homes measured to a cliff edge can be reached before the shoreline arrives.</p>')
 
 
 def affected_tab(props, s):
     """Who loses what under each option: homes, the public beach, and the tax base."""
+    import buildings
     table, totals = engine.who_is_affected(props, s)
-    city_share = totals['tax'] * engine.CITY_SHARE_OF_BASE_TAX
-    renters = (f"{totals['in_apartments']:,.0f} of them live in apartment buildings, so most are renters."
-               if totals['in_apartments'] else 'All are single homes.')
+    found = whole_coast(props, s)
+    households, tax = totals['households'], totals['tax']
+    if found is not None and len(found):
+        households, others, unknown_apts = buildings.household_count(found, totals['households'])
+        typical = props['Value ($)'].median()
+        tax = totals['tax'] + others * typical * engine.PROPERTY_TAX_RATE
+        coast_note = (f"That's the {totals['households']:,.0f} listed households plus <b>{others}</b> other "
+                      f"buildings along this stretch found in OpenStreetMap"
+                      + (f" ({unknown_apts} apartment buildings counted as one household each, so this is low)"
+                         if unknown_apts else '') + '.')
+        tax_note = ' Includes an estimate for the other buildings, at the typical listed home value.'
+    elif found is not None:
+        coast_note = 'OpenStreetMap shows no other buildings reached by 2100 along this stretch.'
+        tax_note = ''
+    else:
+        coast_note = "Only the listed homes are counted (couldn't reach OpenStreetMap to count the rest)."
+        tax_note = ''
+    if households != totals['households']:   # show the whole-coast numbers in the table too
+        for option in ('Do nothing', 'Managed retreat'):
+            table.loc[table['Option'] == option, 'Households displaced by 2100'] = households
+            table.loc[table['Option'] == option, 'Property tax base lost ($/yr)'] = tax
+    city_share = tax * engine.CITY_SHARE_OF_BASE_TAX
+    renters = (f"{totals['in_apartments']:,.0f} listed households live in apartment buildings, so most are renters. "
+               if totals['in_apartments'] else '')
     html(f"""<div class="impact">
-      <div><h4>Households</h4><p><b>{totals['households']:,.0f}</b> lose their homes by 2100 if nothing is
-        done. {renters}</p></div>
-      <div><h4>Property tax</h4><p>Up to <b>{money(totals['tax'])} a year</b> stops coming in once those homes
+      <div><h4>Households</h4><p>About <b>{households:,.0f}</b> lose their homes by 2100 if nothing is
+        done. {renters}{coast_note}</p></div>
+      <div><h4>Property tax</h4><p>Up to <b>{money(tax)} a year</b> stops coming in once those homes
         are gone. The city's own share is roughly <b>{money(city_share)} a year</b>; the rest goes to the county,
-        schools and special districts.</p></div>
+        schools and special districts.{tax_note}</p></div>
       <div><h4>Beach lost</h4><p>A wall would leave no public beach by <b>{totals['beach_gone']}</b>, taking
         away about <b>{s['beach_visits']:,.0f} beach visits a year</b>.</p></div>
     </div>""")

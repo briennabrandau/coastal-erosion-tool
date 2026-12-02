@@ -48,6 +48,7 @@ What this means:
 | `report.py` | Charts and the downloadable one-page report |
 | `mapview.py` | The map |
 | `cosmos.py`, `cosmos/` | Projected 2100 shorelines from USGS CoSMoS-COAST (Case 3), used for the "Projected" erosion-rate options |
+| `buildings.py` | Counts every building along the coast that erosion reaches by 2100 (OpenStreetMap) |
 | `parcels.py` | Finds homes, values, sizes and housing units in Los Angeles County's public parcel records |
 | `METHODS.md` | Methods, default values, checks, limitations and sources (also shown on the site's Methods page) |
 | `LICENSE`, `CITATION.cff` | Open-source license (MIT) and how to cite the tool |

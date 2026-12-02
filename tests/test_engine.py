@@ -107,3 +107,22 @@ def test_cosmos_projection_at_esplanade():
     r50, r100, r200 = (cosmos.rate_ft_per_year(data, lon, lat, cm) for cm in (50, 100, 200))
     assert 0 < r50 < r100 < r200 < 10
     assert cosmos.rate_ft_per_year(data, -100.0, 40.0, 100) is None   # far from the coast
+
+
+def test_whole_coast_building_count():
+    # Fake buildings near 310 Esplanade: one 50 ft from the shoreline (reached), one 2,000 ft inland (not)
+    import pandas as pd
+    import buildings
+    import geo
+    _, props, s = load_area(os.path.join(AREAS, 'Esplanade_inputs.xlsx'))
+    regions = geo.load_shorelines(os.path.join(os.path.dirname(__file__), '..', 'shorelines'))
+    pin = (-122.49305611445043, 37.65377924678454)
+
+    def fake_fetch(south, west, north, east):
+        return pd.DataFrame([
+            {'lon': -122.4932, 'lat': 37.6532, 'kind': 'house', 'units': None, 'address': 'near'},
+            {'lon': -122.4860, 'lat': 37.6538, 'kind': 'house', 'units': None, 'address': 'far'}])
+    found = buildings.reached_by_2100(props, s, {'310 Esplanade': pin}, regions, fetcher=fake_fetch)
+    assert list(found['address']) == ['near']
+    households, others, _ = buildings.household_count(found, listed_households=10)
+    assert households == 11 and others == 1
