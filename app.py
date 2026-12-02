@@ -284,7 +284,8 @@ NEW_TAB = '＋ New area'
 # Everything that describes one of your own areas; swapped in and out when you switch tabs
 OWN_KEYS = ['own_props', 'own_name', 'own_pending', 'own-length', 'own-street-ft', 'own-beach-ft', 'own-visits',
             'own-starts', 'county-street', 'county-city', 'county-name', 'county-state', 'county-ft',
-            'county_note', 'value_note', 'finder_source', 'paste_note', 'typical-value', 'pasted-page']
+            'county_note', 'value_note', 'finder_source', 'paste_note', 'typical-value', 'pasted-page',
+            'measure_note']
 
 
 def is_own(area):
@@ -612,9 +613,10 @@ def own_area():
             props, _ = geo.find_armoring(props, shorelines())
             st.session_state.own_props = props
             st.session_state.own_pending = {**area_guesses(props, street_name, town), **armor_guess(props)}
-            if not_found:
-                st.warning("Couldn't find: " + ', '.join(not_found))
+            st.session_state.measure_note = ("Couldn't find on the map: " + ', '.join(not_found)) if not_found else ''
             st.rerun()
+        if st.session_state.get('measure_note'):
+            st.warning(st.session_state.measure_note)
 
     st.session_state.own_props = table
     ready = table.dropna(subset=['Value ($)'])

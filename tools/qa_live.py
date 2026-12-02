@@ -38,7 +38,7 @@ for spec in sys.argv[1:]:
     print(f'\n=== {street}, {city} ({county}) — {took:.0f}s')
     for e in at.exception:
         failures.append(f'{street}: EXCEPTION {e.value[:300]}')
-    for m in at.success + at.warning + at.error:
+    for m in list(at.success) + list(at.warning) + list(at.error):
         print('  message:', plain(m.value)[:600])
     if props is None or props.empty:
         failures.append(f'{street}: no homes found')
