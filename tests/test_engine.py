@@ -230,3 +230,16 @@ def test_house_values_and_floor_area():
     homes = pd.DataFrame({'Lon': [center.x, center.x, center.x + 0.01], 'Lat': [center.y] * 3})
     sizes = buildings.floor_area_sqft(homes, outlines)
     assert sizes[0] == sizes[1] == round(100 * 10.7639 * 2 / 2) and sizes[2] is None
+
+
+def test_bluff_from_elevation():
+    """The bluff top is where the ground starts dropping steeply; beaches and gentle slopes aren't cliffs.
+    Profile shaped like 539 Esplanade (lidar, Dec 2026): flat at ~24 m, cliff face from 42 m out.
+    The hand measurement in Google Maps was 139 ft (42.5 m)."""
+    import bluff
+    distances = list(range(0, 92, 2))
+    esplanade = [24.2 if d <= 42 else max(24.2 - (d - 42) * 1.4, 1.0) for d in distances]
+    edge, height = bluff.find_edge(distances, esplanade)
+    assert 40 <= edge <= 44 and height > 20
+    beach = [5.5 - d * 0.1 for d in range(0, 50, 2)]          # Broad Beach: gentle slope to the water
+    assert bluff.find_edge(list(range(0, 50, 2)), beach) is None

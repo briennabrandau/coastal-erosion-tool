@@ -71,3 +71,11 @@ def cliff_at(data, lon, lat, shoreline_distance=None):
     rate_ft = max(-float(line['EPR']), 0.0) * FT_PER_M if line is not None else 0.0
     today_ft = edge_m * FT_PER_M - rate_ft * (TODAY - int(edge['year']))
     return max(round(today_ft, 1), 0.0), round(rate_ft, 2)
+
+
+def retreat_rate(data, lon, lat, max_m=300):
+    """The cliff retreat rate (ft/yr) USGS measured nearest a home, within max_m, or None."""
+    if data is None:
+        return None
+    line, _ = nearest(data['rate'], to_ca(lon, lat), max_m)
+    return round(max(-float(line['EPR']), 0.0) * FT_PER_M, 2) if line is not None else None

@@ -157,23 +157,42 @@ def to_paths(line):
     return [[list(c) for c in part.coords] for part in lonlat]
 
 
-def fill_cliffs(props, regions, cliff_data):
-    """Fill blank cliff-edge distances (and use the cliff's retreat rate) for homes on a bluff,
-    from the USGS statewide cliff edges. Homes with no cliff between them and the water are left as is.
+def fill_cliffs(props, regions, cliff_data, progress=None):
+    """Fill blank cliff-edge distances for homes on a bluff, and use the cliff's retreat rate.
+
+    First choice: the bluff top found from lidar ground elevation (bluff.py), which is current and has
+    no gaps. Backup: USGS's 1998-2002 cliff-edge map moved forward to today. The retreat rate is the
+    one USGS measured for the nearest stretch of cliff. Beach homes (no cliff in front) are left as is.
     Returns (props, number of homes filled)."""
+    from concurrent.futures import ThreadPoolExecutor
+    import bluff
     import cliffs
     props = props.copy()
     if 'Distance to cliff edge (ft)' not in props:
         props['Distance to cliff edge (ft)'] = float('nan')
-    filled = 0
+    todo = [i for i, row in props.iterrows()
+            if pd.isna(row['Distance to cliff edge (ft)']) and pd.notna(row.get('Lon')) and pd.notna(row.get('Lat'))]
     shore = lambda lon, lat: measure(regions, lon, lat)[0]
-    for i, row in props.iterrows():
-        if pd.notna(row['Distance to cliff edge (ft)']) or pd.isna(row.get('Lon')) or pd.isna(row.get('Lat')):
-            continue
-        found = cliffs.cliff_at(cliff_data, row['Lon'], row['Lat'], shore)
+
+    def one(i):
+        lon, lat = props.at[i, 'Lon'], props.at[i, 'Lat']
+        try:
+            found = bluff.cliff_from_elevation(regions, lon, lat)
+        except Exception:
+            found = None
         if found:
-            props.loc[i, 'Distance to cliff edge (ft)'], cliff_rate = found
-            if cliff_rate > 0:
-                props.loc[i, 'Erosion rate (ft/yr)'] = cliff_rate
-            filled += 1
+            return found[0], cliffs.retreat_rate(cliff_data, lon, lat)
+        return cliffs.cliff_at(cliff_data, lon, lat, shore)
+
+    filled = 0
+    with ThreadPoolExecutor(8) as pool:
+        for n, (i, found) in enumerate(zip(todo, pool.map(one, todo))):
+            if progress:
+                progress(n / max(len(todo), 1), f'checking home {n + 1} of {len(todo)} for a bluff (lidar elevation)')
+            if found:
+                distance, rate = found
+                props.loc[i, 'Distance to cliff edge (ft)'] = distance
+                if rate:
+                    props.loc[i, 'Erosion rate (ft/yr)'] = rate
+                filled += 1
     return props, filled
