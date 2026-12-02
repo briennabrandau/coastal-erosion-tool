@@ -356,7 +356,7 @@ def sensitivity(props, base):
         'All costs 2x higher': scale_costs(base, 2.0),
         'Buyout premium 30%': {'buyout_premium': 0.30},
     }
-    if base['repair_per_storm'] > 0:
+    if base['repair_per_storm'] > 0 or base['erosion_starts'] > BASE_YEAR:   # an existing wall holds for now
         tests['Old wall fails 2030'] = {'erosion_starts': 2030}
         tests['Old wall fails 2050'] = {'erosion_starts': 2050}
 
