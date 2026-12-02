@@ -150,13 +150,15 @@ def home():
 
     with st.container(key='below'):
         html("""<div class="eyebrow">What the tool does</div>
-        <h2>It compares four choices, year by year, through 2100</h2>
+        <h2>It compares five choices, year by year, through 2100</h2>
         <p class="lead">When erosion is heading toward homes and streets, a town can wait, build a rock
-        revetment, build a concrete seawall, or buy homes out and move back. The tool adds up what each one
-        would cost every year until 2100, in today's dollars, and shows which is cheapest.</p>""")
+        revetment, build a concrete seawall, keep adding sand to the beach, or buy homes out and move back.
+        The tool adds up what each one would cost every year until 2100, in today's dollars, shows which is
+        cheapest, and checks whether adding sand first, then switching, would cost less.</p>""")
         steps = [
-            ('Measure', 'Each home is measured against USGS shoreline surveys from 1998 and 2016: how far it is '
-             'from the coast (or the cliff edge), and how fast the coast is moving there.'),
+            ('Measure', 'Each home is measured against USGS shoreline surveys from 1998 to 2016 and lidar '
+             'ground scans: how far it is from the coast or the cliff top, how fast the coast is moving there, '
+             'and whether a seawall already stands in front.'),
             ('Price', 'Homes and streets lost, walls built and rebuilt every 20 years, beach lost in front of '
              'walls, and buyouts for retreat, all added up year by year.'),
             ('Decide', 'The cheapest option, the year it starts paying off, the year to start planning, and '
