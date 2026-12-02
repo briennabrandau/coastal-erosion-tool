@@ -160,3 +160,48 @@ def homes_near_street(street, city):
                       'Lon': b['lon'], 'Lat': b['lat'], 'ZIP': b['zip'],
                       'Source': 'OpenStreetMap building; value typed in'})
     return homes
+
+
+
+def footprints(south, west, north, east):
+    """Building outlines in a box, with floor counts where OpenStreetMap has them.
+    Returns a GeoDataFrame (geometry in California Albers meters, levels or None)."""
+    from shapely.geometry import Polygon
+    query = f'[out:json][timeout:30];way["building"]({south},{west},{north},{east});out geom tags;'
+    shapes, levels = [], []
+    for e in overpass(query).get('elements', []):
+        points = [(p['lon'], p['lat']) for p in e.get('geometry', [])]
+        if len(points) < 4:
+            continue
+        shapes.append(Polygon(points))
+        floors = pd.to_numeric(e.get('tags', {}).get('building:levels'), errors='coerce')
+        levels.append(float(floors) if pd.notna(floors) and floors > 0 else None)
+    frame = geo.gpd.GeoDataFrame({'levels': levels}, geometry=shapes, crs=4326)
+    return frame.to_crs(geo.CA_CRS)
+
+
+def floor_area_sqft(homes, outlines, default_levels=2):
+    """Rough living area for each home: its building outline x floors (2 if unknown), in sq ft.
+    Homes sharing one building (apartments, condos) split it. None where no outline is within 15 m."""
+    if outlines is None or outlines.empty:
+        return [None] * len(homes)
+    points = geo.gpd.GeoSeries(geo.gpd.points_from_xy(homes['Lon'], homes['Lat']), crs=4326).to_crs(geo.CA_CRS)
+    which = []
+    for p in points:
+        hits = outlines.sindex.query(p.buffer(15), predicate='intersects')
+        if len(hits) == 0:
+            which.append(None)
+            continue
+        near = outlines.iloc[hits]
+        which.append(near.distance(p).idxmin())
+    sharing = pd.Series([w for w in which if w is not None]).value_counts()
+    areas = []
+    for w in which:
+        if w is None:
+            areas.append(None)
+            continue
+        floors = outlines.at[w, 'levels']
+        floors = default_levels if pd.isna(floors) else floors
+        sqft = outlines.geometry[w].area * 10.7639 * floors / sharing[w]
+        areas.append(round(sqft))
+    return areas

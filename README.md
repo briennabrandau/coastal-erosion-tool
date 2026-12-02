@@ -82,7 +82,8 @@ fills values in automatically from:
 1. **RentCast market estimates**, one per home, when a RentCast API key is saved. In Streamlit Cloud,
    open the app's **Settings → Secrets** and add `RENTCAST_API_KEY = "your-key"`. The free plan allows
    50 lookups a month; each home is looked up once and remembered, and one search looks up at most 60.
-2. **Zillow's typical home value for the ZIP code** (Zillow Home Value Index), for anything still blank.
+2. **Home size × local price per square foot**: size from the building outline on OpenStreetMap (× floors, 2 if unknown), price from Redfin's free ZIP code data.
+3. **Zillow's typical value for the ZIP code** (house or condo), scaled by lot size, for anything still blank.
    Free, no key needed.
 
 Any value can still be edited in the table, or pasted from a real estate page.

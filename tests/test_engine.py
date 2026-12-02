@@ -210,3 +210,25 @@ def test_statewide_cliffs():
     assert 40 < distance < 80 and 0 <= rate < 1
     assert cliffs.cliff_at(data, -118.848, 34.0335, shore) is None          # Broad Beach: a beach, no cliff
     assert cliffs.cliff_at(data, -122.49306, 37.65378, shore) is None       # Esplanade: gap in the 1998 map
+
+
+def test_redfin_and_floor_area():
+    """Redfin's tracker -> latest $/sq ft per ZIP; building outlines -> floor area, split among units."""
+    import buildings
+    import geo
+    import market
+    import pandas as pd
+    from shapely.geometry import Polygon
+    lines = ['"PERIOD_BEGIN"\t"REGION"\t"STATE_CODE"\t"PROPERTY_TYPE"\t"MEDIAN_PPSF"',
+             '"2026-08-01"\t"Zip Code: 95010"\t"CA"\t"All Residential"\t"1100.5"',
+             '"2026-09-01"\t"Zip Code: 95010"\t"CA"\t"All Residential"\t"1200"',
+             '"2026-09-01"\t"Zip Code: 95010"\t"CA"\t"Condo/Co-op"\t"800"',
+             '"2026-09-01"\t"Zip Code: 10001"\t"NY"\t"All Residential"\t"1500"']
+    assert market.parse_redfin(lines) == {'95010': 1200}
+    # a 10 m x 10 m building (about 1,076 sq ft a floor), 2 floors, shared by two units
+    box = geo.gpd.GeoSeries([Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])], crs=geo.CA_CRS)
+    outlines = geo.gpd.GeoDataFrame({'levels': [None]}, geometry=box, crs=geo.CA_CRS)
+    center = box.centroid.to_crs(4326).iloc[0]
+    homes = pd.DataFrame({'Lon': [center.x, center.x, center.x + 0.01], 'Lat': [center.y] * 3})
+    sizes = buildings.floor_area_sqft(homes, outlines)
+    assert sizes[0] == sizes[1] == round(100 * 10.7639 * 2 / 2) and sizes[2] is None

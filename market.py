@@ -16,6 +16,13 @@ import requests
 RENTCAST_URL = 'https://api.rentcast.io/v1/avm/value'
 MAX_LOOKUPS = 60   # per search, so one long street can't use up a month of lookups
 # Zillow's ZIP code file. The name has changed over the years, so try each in turn.
+REDFIN_ZIP_URL = ('https://redfin-public-data.s3.us-west-2.amazonaws.com/redfin_market_tracker/'
+                  'zip_code_market_tracker.tsv000.gz')
+# Zillow's typical value by ZIP for single-family homes and for condos (same naming as the all-homes file)
+ZILLOW_KIND_URLS = {
+    'house': 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfr_tier_0.33_0.67_sm_sa_month.csv',
+    'condo': 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_condo_tier_0.33_0.67_sm_sa_month.csv',
+}
 ZILLOW_ZIP_URLS = [
     'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv',
     'https://files.zillowstatic.com/research/public_v2/zhvi/Zip_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_mon.csv',
@@ -40,6 +47,47 @@ def rentcast_value(address, key):
         return None
     price = r.json().get('price')
     return float(price) if price else None
+
+
+def zip_values_for(url, state='CA'):
+    """{ZIP: latest typical value} from one Zillow ZIP file."""
+    with requests.get(url, stream=True, timeout=(10, 120)) as r:
+        r.raise_for_status()
+        return parse_zip_file((line.decode('utf-8', 'replace') for line in r.iter_lines()), state)
+
+
+def redfin_ppsf(state='CA'):
+    """{ZIP: median sale price per square foot, latest month} for one state, from Redfin's free
+    ZIP code market tracker (a large file, read line by line keeping one state and 'All Residential')."""
+    import gzip
+    with requests.get(REDFIN_ZIP_URL, stream=True, timeout=(10, 300)) as r:
+        r.raise_for_status()
+        r.raw.decode_content = True
+        lines = (line.decode('utf-8', 'replace') for line in gzip.GzipFile(fileobj=r.raw))
+        return parse_redfin(lines, state)
+
+
+def parse_redfin(lines, state='CA'):
+    """Redfin market tracker lines (tab-separated) -> {ZIP: median $/sq ft in the latest month}."""
+    reader = csv.reader(lines, delimiter='\t')
+    header = [h.strip().strip('"').lower() for h in next(reader)]
+    col = {name: header.index(name) for name in ('period_begin', 'region', 'state_code', 'property_type',
+                                                  'median_ppsf')}
+    latest = {}
+    for row in reader:
+        try:
+            if row[col['state_code']] != state or row[col['property_type']] != 'All Residential':
+                continue
+            ppsf = row[col['median_ppsf']]
+            if not ppsf:
+                continue
+            zip_code = row[col['region']].split(':')[-1].strip()[:5]
+            period = row[col['period_begin']]
+            if zip_code not in latest or period > latest[zip_code][0]:
+                latest[zip_code] = (period, float(ppsf))
+        except (IndexError, ValueError):
+            continue
+    return {z: round(v) for z, (_, v) in latest.items()}
 
 
 def zip_values(state='CA'):
