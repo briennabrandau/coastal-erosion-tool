@@ -28,7 +28,11 @@ if __name__ == '__main__':
             ('ca_zip_typical_house.csv', 'zillow_typical_value',
              lambda: market.zip_values_for(market.ZILLOW_KIND_URLS['house'])),
             ('ca_zip_typical_condo.csv', 'zillow_typical_value',
-             lambda: market.zip_values_for(market.ZILLOW_KIND_URLS['condo']))]
+             lambda: market.zip_values_for(market.ZILLOW_KIND_URLS['condo'])),
+            ('ca_zip_typical_house_low.csv', 'zillow_typical_value',
+             lambda: market.zip_values_for(market.ZILLOW_KIND_URLS['house_low'])),
+            ('ca_zip_typical_house_high.csv', 'zillow_typical_value',
+             lambda: market.zip_values_for(market.ZILLOW_KIND_URLS['house_high']))]
     for name, column, load in jobs:
         try:
             save(name, load(), column)

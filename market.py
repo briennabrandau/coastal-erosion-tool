@@ -22,6 +22,9 @@ REDFIN_ZIP_URL = ('https://redfin-public-data.s3.us-west-2.amazonaws.com/redfin_
 ZILLOW_KIND_URLS = {
     'house': 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfr_tier_0.33_0.67_sm_sa_month.csv',
     'condo': 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_condo_tier_0.33_0.67_sm_sa_month.csv',
+    # the typical value of the cheapest and the priciest third of single-family homes in each ZIP
+    'house_low': 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfr_tier_0.0_0.33_sm_sa_month.csv',
+    'house_high': 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfr_tier_0.67_1.0_sm_sa_month.csv',
 }
 ZILLOW_ZIP_URLS = [
     'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv',

@@ -17,7 +17,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests
-      - run: python tools/find_redfin.py
       - run: python tools/update_prices.py
       - name: Commit the new files
         run: |
