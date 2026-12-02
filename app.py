@@ -511,22 +511,32 @@ def coast_length_ft(homes):
     return int(round(span * geo.FT_PER_M, -1))
 
 
+def local_prices(name):
+    """{ZIP: number} from a file in data/ (saved monthly by a GitHub Action), or None if it's missing."""
+    path = os.path.join(HERE, 'data', name)
+    if not os.path.exists(path):
+        return None
+    table = pd.read_csv(path, dtype={'zip': str})
+    return dict(zip(table['zip'].str.zfill(5), table.iloc[:, 1]))
+
+
 @st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
 def zillow_zip_values():
     import market
-    return market.zip_values('CA')
+    return local_prices('ca_zip_typical_home.csv') or market.zip_values('CA')
 
 
 @st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
 def zillow_kind_values(kind):
     import market
-    return market.zip_values_for(market.ZILLOW_KIND_URLS[kind], 'CA')
+    return (local_prices(f'ca_zip_typical_{kind}.csv')
+            or market.zip_values_for(market.ZILLOW_KIND_URLS[kind], 'CA'))
 
 
 @st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
 def redfin_ppsf_values():
     import market
-    return market.redfin_ppsf('CA')
+    return local_prices('ca_zip_price_per_sqft.csv') or market.redfin_ppsf('CA')
 
 
 @st.cache_data(persist='disk', show_spinner=False)
@@ -588,8 +598,7 @@ def fill_market_values(found, street, town, step=lambda fraction, text: None):
                                                            found['Lat'].max() + pad, found['Lon'].max() + pad), None)
             sizes = buildings.floor_area_sqft(found, outlines)
             found['Square feet'] = [s if pd.notna(s) else e for s, e in zip(found['Square feet'], sizes)]
-        step(0.74, 'Step 4 of 4: getting local prices per sq ft (Redfin; the first time after a restart '
-                   'this large download can take a minute or two)...')
+        step(0.74, 'Step 4 of 4: getting local prices per sq ft (Redfin)...')
         ppsf = safely(redfin_ppsf_values, {})
         missing = [] if ppsf else ['Redfin prices per sq ft']
         step(0.88, 'Step 4 of 4: getting typical house and condo values by ZIP code (Zillow)...')
