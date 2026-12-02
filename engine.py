@@ -107,13 +107,28 @@ def year_reached(distance_ft, erosion_rate, start_year):
 
 
 def year_lost(home, s):
+    """The year erosion reaches a home. If the measured rate says it already got there before today
+    (the home still stands, usually because something is holding the coast back), it's at risk now:
+    counted as this year, not a past year that the costs would skip."""
     distance, start = distance_and_start(home, s)
-    return year_reached(distance, erosion_rate_at(home, s), start)
+    return max(year_reached(distance, erosion_rate_at(home, s), start), BASE_YEAR)
+
+
+def already_reached(props, s):
+    """How many homes the measured erosion should already have reached before today (they still stand,
+    usually behind a wall or rocks, or the shoreline has been built out with sand)."""
+    s = with_defaults(s)
+    count = 0
+    for _, home in props.iterrows():
+        distance, start = distance_and_start(home, s)
+        if year_reached(distance, erosion_rate_at(home, s), start) < BASE_YEAR:
+            count += 1
+    return count
 
 
 def street_year_lost(s):
     distance, start = street_distance_and_start(s)
-    return year_reached(distance, area_rate(s), start)
+    return max(year_reached(distance, area_rate(s), start), BASE_YEAR)
 
 
 def units(home):

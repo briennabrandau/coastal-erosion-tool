@@ -1076,6 +1076,17 @@ def cached_pathway(props, s):
 CLOSE_CALL = 0.10   # the two cheapest options within 10% of each other
 
 
+def already_note(props, s):
+    """Explains homes the measured erosion should already have reached, or '' if there are none."""
+    n = engine.already_reached(props, s)
+    if not n:
+        return ''
+    return (f'<p class="small holds close-call">⚠ At {n} home{"s" if n != 1 else ""}, the measured erosion '
+            f'rate says the coast should already have reached {"them" if n != 1 else "it"}, so the tool counts '
+            f'{"them" if n != 1 else "it"} as at risk now. If a seawall or rocks are holding the coast back there, '
+            'set “Year erosion reaches assets” to the year that protection is expected to fail.</p>')
+
+
 def close_call_note(totals):
     """A plain warning when the two cheapest options cost almost the same, or '' if they don't."""
     (first, low), (second, high) = sorted(totals.items(), key=lambda kv: kv[1])[:2]
@@ -1144,10 +1155,10 @@ def tool():
             html(f"""<div class="eyebrow">{name}</div><h2>{result['headline']}</h2>
             <p class="lead">{result['detail']}</p>
             <div class="stats"><div><b>{result['plan_by']}</b><span>start planning by</span></div>
-            <div><b>{result['first_loss']}</b><span>first loss if waiting</span></div>{third}</div>
+            <div><b>{'Now' if result['first_loss'] <= engine.BASE_YEAR else result['first_loss']}</b><span>first loss if waiting</span></div>{third}</div>
             <p class="small holds">{range_text}</p>
             <p class="small holds">Same answer in {tests - flips} of {tests} what-if tests, each changing one
-            assumption.</p>{close_call_note(result['totals'])}""")
+            assumption.</p>{close_call_note(result['totals'])}{already_note(props, s)}""")
             with st.expander('See the what-if tests'):
                 html(what_if_list(sens))
 
