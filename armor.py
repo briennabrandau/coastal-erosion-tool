@@ -34,14 +34,17 @@ def fetch(west, south, east, north):
 
 def describe(row):
     """'Revetment (rock), fair condition' from an armoring record."""
-    kind = row.get('SbTypShrPa') or row.get('TypShrPar') or row.get('ArmorCat') or 'Armoring'
-    material = row.get('MatPri')
-    condition = row.get('Condition')
+    clean = lambda v: v if isinstance(v, str) and v.strip() and v.strip().lower() not in ('nan', 'none') else None
+    kind = clean(row.get('SbTypShrPa')) or clean(row.get('TypShrPar')) or clean(row.get('ArmorCat')) or 'Armoring'
+    material = clean(row.get('MatPri'))
+    condition = clean(row.get('Condition'))
+    if condition and condition.lower() == 'unknown':
+        condition = None
     text = str(kind)
-    if material and str(material).lower() not in text.lower():
-        text += f' ({str(material).lower()})'
+    if material and material.lower() not in text.lower():
+        text += f' ({material.lower().replace(", unknown", "")})'
     if condition:
-        text += f', {str(condition).lower()} condition'
+        text += f', {condition.lower()} condition'
     return text
 
 

@@ -27,7 +27,7 @@ def load_fresh(names):
         module._file_time = changed
 
 
-load_fresh(['engine', 'geo', 'validate', 'report', 'cosmos', 'cliffs', 'bluff', 'parcels', 'buildings', 'mapview', 'market', 'values'])
+load_fresh(['engine', 'geo', 'validate', 'report', 'cosmos', 'cliffs', 'bluff', 'armor', 'parcels', 'buildings', 'mapview', 'market', 'values'])
 import engine   # noqa: E402
 import report   # noqa: E402
 
@@ -466,6 +466,28 @@ def visits_guess(length_ft):
     return int(round(length_ft * VISITS_PER_FT, -2))
 
 
+WALL_LIFE = 20   # years an existing wall is assumed to keep holding (the tool's rebuild cycle for new walls)
+
+
+def armor_guess(props):
+    """If mapped armoring protects most of the homes, start erosion when it's expected to fail."""
+    if 'Armoring' not in props or props['Armoring'].notna().sum() < max(1, len(props) / 2):
+        return {}
+    return {'own-starts': engine.BASE_YEAR + WALL_LIFE}
+
+
+def armor_message(props):
+    n = int(props['Armoring'].notna().sum()) if 'Armoring' in props else 0
+    if not n:
+        return ''
+    example = props['Armoring'].dropna().iloc[0]
+    held = (f" Erosion is set to start in {engine.BASE_YEAR + WALL_LIFE}, about {WALL_LIFE} years from now, when "
+            "that protection is assumed to fail; change “Year erosion reaches assets” if you know its age "
+            "or condition." if n >= max(1, len(props) / 2) else '')
+    return (f" {n} have a mapped seawall or revetment in front (Coastal Commission inventory), "
+            f"e.g. {example}.{held}")
+
+
 def area_guesses(props, street_name, town):
     """Educated guesses for the area-wide numbers, from the homes found or measured:
     street-to-shoreline from where the street is, beach width from cliff edges (when entered),
@@ -524,7 +546,7 @@ def own_area():
         table = st.data_editor(
             st.session_state.own_props, num_rows='dynamic', width='stretch', key='own-table',
             column_order=['Name', 'Value ($)', engine.CLIFF_COLUMN, 'Distance (ft)', engine.RATE_COLUMN,
-                          engine.UNITS_COLUMN],
+                          engine.UNITS_COLUMN, 'Armoring'],
             column_config={
                 'Name': st.column_config.TextColumn('Street address', required=True),
                 'Value ($)': st.column_config.NumberColumn('Value ($)', format='$%,.0f', min_value=0),
@@ -533,6 +555,9 @@ def own_area():
                 'Distance (ft)': st.column_config.NumberColumn('To shoreline (ft)', disabled=True),
                 engine.RATE_COLUMN: st.column_config.NumberColumn('Erosion (ft/yr)', format='%.2f', disabled=True),
                 engine.UNITS_COLUMN: st.column_config.NumberColumn('Housing units', min_value=1),
+                'Armoring': st.column_config.TextColumn('Wall in front', disabled=True,
+                                                        help='Seawall or revetment between the home and the water, '
+                                                             'from the Coastal Commission armoring inventory'),
             })
         # Area-wide numbers. Each starts from an educated guess and is updated when homes are found or measured.
         for key, value in st.session_state.pop('own_pending', {}).items():
@@ -571,8 +596,9 @@ def own_area():
             bar.empty()
             props, _ = geo.fill_cliffs(props, shorelines(), cliff_data(),
                                        progress=lambda f, text: bar.progress(f, text=text))
+            props, _ = geo.find_armoring(props, shorelines())
             st.session_state.own_props = props
-            st.session_state.own_pending = area_guesses(props, street_name, town)
+            st.session_state.own_pending = {**area_guesses(props, street_name, town), **armor_guess(props)}
             if not_found:
                 st.warning("Couldn't find: " + ', '.join(not_found))
             st.rerun()
@@ -812,11 +838,13 @@ def county_finder(street, town, county):
             found[engine.CLIFF_COLUMN] = float('nan')
             found, on_cliffs = geo.fill_cliffs(found, regions, cliff_data(),
                                                progress=lambda f, text: step(0.38 + 0.07 * f, f'Step 3 of 4: {text}...'))
+            step(0.45, 'Step 3 of 4: looking for seawalls and revetments (Coastal Commission inventory)...')
+            found, armored = geo.find_armoring(found, regions)
             value_note = ''
             if source != 'county':   # no values on these maps: fill them in automatically
                 found, value_note = fill_market_values(found, street, town, step)
             step(1.0, 'Done')
-            st.session_state.own_pending = area_guesses(found, street, town)
+            st.session_state.own_pending = {**area_guesses(found, street, town), **armor_guess(found)}
             st.session_state.own_props = found
             st.session_state.finder_source = source
             st.session_state.value_note = value_note
@@ -825,7 +853,8 @@ def county_finder(street, town, county):
                                             + (f" {on_cliffs} are on a bluff: their distance to the cliff top was "
                                                "found from lidar ground elevation (USGS), with USGS's measured "
                                                "cliff retreat rate."
-                                               if on_cliffs else ''))
+                                               if on_cliffs else '')
+                                            + armor_message(found))
             st.rerun()
         if st.session_state.get('county_note'):
             st.success(st.session_state.county_note)

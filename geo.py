@@ -206,3 +206,23 @@ def fill_cliffs(props, regions, cliff_data, progress=None):
                     props.loc[i, 'Erosion rate (ft/yr)'] = rate
                 filled += 1
     return props, filled
+
+
+def find_armoring(props, regions):
+    """Mark homes with mapped seawalls or revetments between them and the water (Coastal Commission
+    inventory). Adds an 'Armoring' column. Returns (props, number of homes protected)."""
+    import armor
+    props = props.copy()
+    props['Armoring'] = None
+    placed = props.dropna(subset=['Lon', 'Lat'])
+    if placed.empty:
+        return props, 0
+    pad = 0.003
+    try:
+        walls = armor.fetch(placed['Lon'].min() - pad, placed['Lat'].min() - pad,
+                            placed['Lon'].max() + pad, placed['Lat'].max() + pad)
+    except Exception:
+        return props, 0
+    for i, row in placed.iterrows():
+        props.at[i, 'Armoring'] = armor.protecting(walls, regions, row['Lon'], row['Lat'])
+    return props, int(props['Armoring'].notna().sum())

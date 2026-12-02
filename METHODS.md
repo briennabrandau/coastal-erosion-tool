@@ -101,3 +101,13 @@ repairs to an existing wall. It doesn't count emergency demolitions when a bluff
 temporary housing for displaced residents, or the disruption of losing several homes at once, because
 there's no reliable public figure for them. So when waiting and another option are close (within 10%),
 the tool says so: the uncounted costs would favor acting earlier.
+
+## Existing seawalls and revetments
+
+When homes are found or measured, the tool checks the California Coastal Commission's statewide coastal
+armoring inventory (published by the California Natural Resources Agency) for a seawall, revetment or
+other armoring between each home and the water, and shows it in the table ("Wall in front"). Where most
+homes are protected, erosion is set to start when the armoring is assumed to fail: 20 years from now,
+the same life the tool uses for new walls. The inventory doesn't record age, so this is an assumption to
+change if the wall's age or condition is known; the what-if tests also try earlier and later failure.
+Measured erosion rates behind armoring are low partly because the armoring holds the coast in place.

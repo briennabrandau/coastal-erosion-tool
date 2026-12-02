@@ -255,3 +255,23 @@ def test_hillside_is_not_a_sea_cliff():
     capitola = [21.1 if x <= 24 else max(21.1 - (x - 24) * 2.0, 2.6 - (x - 34) * 0.04) for x in d][:44]
     edge, height = bluff.find_edge(d[:44], capitola)
     assert 18 <= edge <= 26 and height > 15    # within a few meters of where the face starts (24 m)
+
+
+def test_armoring_in_front():
+    """A wall on the line from a home to the water protects it; one off to the side doesn't."""
+    import armor
+    import geo
+    import geopandas as gpd
+    from shapely.geometry import LineString, Point
+    regions = geo.load_shorelines(os.path.join(AREAS, '..', 'shorelines'))
+    lon, lat = -121.957643, 36.968185                                    # 4800 Opal Cliff Dr, Capitola
+    home = gpd.GeoSeries([Point(lon, lat)], crs=4326).to_crs(geo.CA_CRS).iloc[0]
+    shore = min(regions, key=lambda r: home.distance(r[2]))[2]
+    from shapely.ops import nearest_points
+    edge = nearest_points(shore, home)[0]
+    mid = Point((home.x + edge.x) / 2, (home.y + edge.y) / 2)
+    walls = gpd.GeoDataFrame({'TypShrPar': ['Revetment', 'Seawall'], 'MatPri': ['Rock', 'Concrete'], 'Condition': [None, None]},
+                             geometry=[LineString([(mid.x - 20, mid.y), (mid.x + 20, mid.y)]),
+                                       LineString([(mid.x + 500, mid.y), (mid.x + 540, mid.y)])], crs=geo.CA_CRS)
+    assert armor.protecting(walls, regions, lon, lat) == 'Revetment (rock)'
+    assert armor.protecting(walls.iloc[[1]], regions, lon, lat) is None
