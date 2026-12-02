@@ -103,7 +103,7 @@ def load_style():
     with open(path, 'rb') as f:
         beach = f"data:{mime};base64,{base64.b64encode(f.read()).decode()}"
     fonts = ''
-    for family, weight, file in [('Sora', 300, 'sora-latin-300'), ('Sora', 600, 'sora-latin-600'),
+    for family, weight, file in [('Sora', 100, 'sora-latin-100'), ('Sora', 300, 'sora-latin-300'), ('Sora', 600, 'sora-latin-600'),
                                  ('Sora', 700, 'sora-latin-700'), ('Inter', 400, 'inter-latin-400'),
                                  ('Inter', 500, 'inter-latin-500'), ('Inter', 600, 'inter-latin-600')]:
         with open(os.path.join(HERE, 'assets', 'fonts', f'{file}-normal.woff2'), 'rb') as f:
@@ -130,7 +130,7 @@ def template_settings():
 def home():
     html('<div class="page-home"></div>')
     with st.container(key='hero'):
-        html("""<div class="side-state" aria-hidden="true">California*</div>
+        html("""<div class="side-state" aria-hidden="true">California</div>
         <div class="soon">* Soon to expand to more coasts</div>
         <div class="eyebrow">California coast · 2026 to 2100</div>
         <h1>Coastal Erosion<br>Decision Tool</h1>
