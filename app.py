@@ -542,7 +542,7 @@ def safely(load, default):
         return default
 
 
-def fill_market_values(found, street, town):
+def fill_market_values(found, street, town, step=lambda fraction, text: None):
     """Fill blank values automatically, most accurate first:
     1. RentCast's per-home estimate (when a key is saved)
     2. the home's size x the ZIP's median sale price per square foot (Redfin)
@@ -571,26 +571,31 @@ def fill_market_values(found, street, town):
     key = market.rentcast_key(st.secrets)
     if key:
         todo = found.index[found['Value ($)'].isna()][:market.MAX_LOOKUPS]
-        with st.spinner(f'Looking up market estimates for {len(todo)} homes (RentCast)...'):
-            for i in todo:
-                address = f"{found.at[i, 'Name']}, {town}, CA {found.at[i, 'ZIP'] or ''}".strip()
-                value = safely(lambda: rentcast_estimate(address, key), None)
-                if value:
-                    put(i, value, 'Market estimate (RentCast)', 'RentCast estimates')
+        for n, i in enumerate(todo):
+            step(0.45 + 0.2 * n / max(len(todo), 1),
+                 f'Step 4 of 4: market estimate for home {n + 1} of {len(todo)} (RentCast)...')
+            address = f"{found.at[i, 'Name']}, {town}, CA {found.at[i, 'ZIP'] or ''}".strip()
+            value = safely(lambda: rentcast_estimate(address, key), None)
+            if value:
+                put(i, value, 'Market estimate (RentCast)', 'RentCast estimates')
 
     blank = found['Value ($)'].isna()
     if blank.any():
-        with st.spinner('Estimating home sizes from building outlines and getting local prices...'):
-            if found.loc[blank, 'Square feet'].isna().any() and found['Lat'].notna().any():
-                pad = 0.0005
-                outlines = safely(lambda: buildings.footprints(found['Lat'].min() - pad, found['Lon'].min() - pad,
-                                                               found['Lat'].max() + pad, found['Lon'].max() + pad), None)
-                sizes = buildings.floor_area_sqft(found, outlines)
-                found['Square feet'] = [s if pd.notna(s) else e for s, e in zip(found['Square feet'], sizes)]
-            ppsf = safely(redfin_ppsf_values, {})
-            houses = safely(lambda: zillow_kind_values('house'), {})
-            condos = safely(lambda: zillow_kind_values('condo'), {})
-            typical = safely(zillow_zip_values, {})
+        step(0.66, 'Step 4 of 4: estimating home sizes from building outlines (OpenStreetMap)...')
+        if found.loc[blank, 'Square feet'].isna().any() and found['Lat'].notna().any():
+            pad = 0.0005
+            outlines = safely(lambda: buildings.footprints(found['Lat'].min() - pad, found['Lon'].min() - pad,
+                                                           found['Lat'].max() + pad, found['Lon'].max() + pad), None)
+            sizes = buildings.floor_area_sqft(found, outlines)
+            found['Square feet'] = [s if pd.notna(s) else e for s, e in zip(found['Square feet'], sizes)]
+        step(0.74, 'Step 4 of 4: getting local prices per sq ft (Redfin; the first time after a restart '
+                   'this large download can take a minute or two)...')
+        ppsf = safely(redfin_ppsf_values, {})
+        step(0.88, 'Step 4 of 4: getting typical house and condo values by ZIP code (Zillow)...')
+        houses = safely(lambda: zillow_kind_values('house'), {})
+        condos = safely(lambda: zillow_kind_values('condo'), {})
+        typical = safely(zillow_zip_values, {})
+        step(0.97, 'Step 4 of 4: filling in values...')
         lots = found['Lot sqft'] if 'Lot sqft' in found else [None] * len(found)
         factor = dict(zip(found.index, market.size_factors(list(found['Name']), list(lots))))
         for i in found.index[found['Value ($)'].isna()]:
@@ -653,25 +658,27 @@ def county_finder(street, town, county):
             import buildings
             import geo
             import parcels
+            bar = st.progress(0.0, text='Starting...')
+            step = lambda fraction, text: bar.progress(min(max(fraction, 0.0), 1.0), text=text)
             homes, source = [], 'county'
             if county.strip().lower().replace(' county', '') in ('', 'los angeles', 'la'):
                 try:   # Los Angeles County: values, sizes and units from county records
-                    with st.spinner('Searching Los Angeles County parcel records...'):
-                        homes = parcels.homes_on_street(street, town)
+                    step(0.03, 'Step 1 of 4: searching Los Angeles County parcel records...')
+                    homes = parcels.homes_on_street(street, town)
                 except Exception:
                     homes = []
             if not homes:
                 source = 'state'
                 try:   # any California county: addresses and locations from the statewide parcel map
-                    with st.spinner('Searching the California parcel map...'):
-                        homes = parcels.homes_statewide(street, town, county)
+                    step(0.06, 'Step 1 of 4: searching the California parcel map...')
+                    homes = parcels.homes_statewide(street, town, county)
                 except Exception:
                     homes = []
             if not homes:
                 source = 'osm'
                 try:   # last resort: building footprints from OpenStreetMap
-                    with st.spinner('Searching OpenStreetMap for buildings along that street...'):
-                        homes = buildings.homes_near_street(street, town or county)
+                    step(0.1, 'Step 1 of 4: searching OpenStreetMap for buildings along that street...')
+                    homes = buildings.homes_near_street(street, town or county)
                 except Exception as error:
                     st.error(f"Couldn't reach OpenStreetMap right now ({error}). Try again in a minute.")
                     return
@@ -679,21 +686,27 @@ def county_finder(street, town, county):
                     st.warning(f"Couldn't find a street called \"{street}\" in {town or county}. "
                                "Check the spelling, or try the full name (e.g. Cliff Drive).")
                     return
+            step(0.15, f'Step 2 of 4: measuring {len(homes)} homes against the USGS shoreline...')
             regions = shorelines()
             kept = []
-            for h in homes:
+            for n, h in enumerate(homes):
+                if n % 10 == 0:
+                    step(0.15 + 0.2 * n / len(homes), f'Step 2 of 4: measuring home {n + 1} of {len(homes)}...')
                 distance, rate = geo.measure(regions, h['Lon'], h['Lat'])
                 if distance <= max_ft:
                     kept.append({**h, 'Distance (ft)': distance, engine.RATE_COLUMN: rate})
             if not kept:
+                bar.empty()
                 st.warning(f'Found {len(homes)} buildings along {street}, but none within {max_ft} ft of the shoreline.')
                 return
             found = pd.DataFrame(kept).sort_values('Name').reset_index(drop=True)
             found[engine.CLIFF_COLUMN] = float('nan')
+            step(0.38, f'Step 3 of 4: checking {len(found)} homes against the USGS cliff map...')
             found, on_cliffs = geo.fill_cliffs(found, regions, cliff_data())
             value_note = ''
             if source != 'county':   # no values on these maps: fill them in automatically
-                found, value_note = fill_market_values(found, street, town)
+                found, value_note = fill_market_values(found, street, town, step)
+            step(1.0, 'Done')
             st.session_state.own_pending = area_guesses(found, street, town)
             st.session_state.own_props = found
             st.session_state.finder_source = source
