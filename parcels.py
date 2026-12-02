@@ -17,12 +17,12 @@ FIELDS = ['SitusAddress', 'SitusCity', 'Roll_LandValue', 'Roll_ImpValue', 'Roll_
 PAGE = 1000   # the service returns at most 1,000 parcels per request
 
 
-def _query(where):
+def _query(where, service=SERVICE, fields=FIELDS):
     """Every parcel matching a filter, as a list of ArcGIS features (all pages)."""
     features, offset = [], 0
     while True:
-        r = requests.get(SERVICE, timeout=30, params={
-            'where': where, 'outFields': ','.join(FIELDS), 'returnGeometry': 'true',
+        r = requests.get(service, timeout=30, params={
+            'where': where, 'outFields': ','.join(fields), 'returnGeometry': 'true',
             'outSR': 4326, 'f': 'json', 'resultOffset': offset, 'resultRecordCount': PAGE})
         r.raise_for_status()
         data = r.json()
@@ -86,3 +86,53 @@ def lookup(address, city):
              f"AND UPPER(SitusCity) LIKE '{_quote(city.split(',')[0].strip())}%'")
     homes = [h for h in (to_home(f) for f in _query(where)) if h]
     return homes[0] if homes else None
+
+
+# ---------- Every other California county (addresses and locations, no values) ----------
+# The Department of Water Resources publishes one parcel layer covering all 58 counties.
+# It has each parcel's address and location but no assessed values, so values are typed in.
+STATE_SERVICE = ('https://gis.water.ca.gov/arcgis/rest/services/planning/'
+                 'i15_Parcels_Assessor_Lightbox/MapServer/0/query')
+STATE_FIELDS = ['SITE_ADDR', 'SITE_CITY', 'COUNTYNAME', 'LATITUDE', 'LONGITUDE']
+
+
+def street_base(street):
+    """'Cliff Drive' -> 'CLIFF' (the name without Drive/Dr, Road/Rd, ...)."""
+    words = str(street).upper().replace('.', '').split()
+    if len(words) > 1 and (words[-1] in SUFFIXES or words[-1] in SUFFIXES.values()):
+        words = words[:-1]
+    return ' '.join(words)
+
+
+def _state_home(feature):
+    """One statewide parcel -> the columns the tool uses (value left blank)."""
+    a = feature['attributes']
+    lon, lat = a.get('LONGITUDE'), a.get('LATITUDE')
+    if not lon or not lat:
+        rings = (feature.get('geometry') or {}).get('rings')
+        if not rings:
+            return None
+        center = Polygon(rings[0]).centroid
+        lon, lat = center.x, center.y
+    return {'Name': str(a.get('SITE_ADDR') or '').title(), 'Value ($)': float('nan'),
+            'Square feet': None, 'Housing units': 1, 'Lon': lon, 'Lat': lat,
+            'Source': 'California parcel map (DWR); value typed in'}
+
+
+def homes_statewide(street, city, county=''):
+    """Every parcel on a street in any California county, e.g. ('Cliff Dr', 'Capitola', 'Santa Cruz').
+    Searches by city first; if nothing matches (e.g. outside city limits), by county instead."""
+    base = _quote(street_base(street))
+    on_street = (f"(UPPER(SITE_ADDR) LIKE '% {base} %' OR UPPER(SITE_ADDR) LIKE '% {base}')")
+    places = []
+    if city:
+        places.append(f"UPPER(SITE_CITY) LIKE '{_quote(city.split(',')[0].strip())}%'")
+    if county:
+        name = _quote(county.upper().replace(' COUNTY', '').strip())
+        places.append(f"UPPER(COUNTYNAME) LIKE '{name}%'")
+    for place in places:
+        homes = [_state_home(f) for f in _query(f'{on_street} AND {place}', STATE_SERVICE, STATE_FIELDS)]
+        homes = [h for h in homes if h and h['Name']]
+        if homes:
+            return homes
+    return []

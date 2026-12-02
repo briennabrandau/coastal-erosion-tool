@@ -134,3 +134,22 @@ def test_street_pattern_matches_both_spellings():
     pattern = street_pattern('Cliff Dr')
     assert re.match(pattern, 'Cliff Drive', re.I) and re.match(pattern, 'cliff dr', re.I)
     assert not re.match(pattern, 'Cliffwood Avenue', re.I)
+
+
+def test_statewide_parcels(monkeypatch):
+    """The statewide parcel search matches the street name without its suffix and falls back to county."""
+    import parcels
+    assert parcels.street_base('Cliff Drive') == 'CLIFF'
+    assert parcels.street_base('Broad Beach Rd.') == 'BROAD BEACH'
+    calls = []
+
+    def fake(where, service, fields):
+        calls.append(where)
+        if 'COUNTYNAME' not in where:
+            return []      # nothing inside city limits
+        return [{'attributes': {'SITE_ADDR': '100 CLIFF DR', 'LATITUDE': 36.97, 'LONGITUDE': -121.95}},
+                {'attributes': {'SITE_ADDR': None, 'LATITUDE': 36.97, 'LONGITUDE': -121.95}}]
+    monkeypatch.setattr(parcels, '_query', fake)
+    homes = parcels.homes_statewide('Cliff Dr', 'Capitola', 'Santa Cruz County')
+    assert len(calls) == 2 and "LIKE '% CLIFF %'" in calls[0] and "'SANTA CRUZ%'" in calls[1]
+    assert [h['Name'] for h in homes] == ['100 Cliff Dr'] and homes[0]['Housing units'] == 1

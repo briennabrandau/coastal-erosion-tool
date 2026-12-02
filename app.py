@@ -68,7 +68,7 @@ ADVANCED = [
     ('repair_growth', 'Yearly growth in storm repairs (%)', 0, 15, 1, '%'),
 ]
 
-st.set_page_config(page_title='Coastal Erosion Decision Tool', page_icon=os.path.join(HERE, 'assets', 'icon.png'),
+st.set_page_config(page_title='California Coastal Erosion Decision Tool', page_icon=os.path.join(HERE, 'assets', 'icon.png'),
                    layout='wide', initial_sidebar_state='collapsed')
 
 
@@ -130,8 +130,8 @@ def template_settings():
 def home():
     html('<div class="page-home"></div>')
     with st.container(key='hero'):
-        html("""<div class="eyebrow">California coast · 2026 to 2100</div>
-        <h1>Coastal Erosion<br>Decision Tool</h1>
+        html("""<div class="eyebrow">2026 to 2100</div>
+        <h1><span class="state">California</span>Coastal Erosion<br>Decision Tool</h1>
         <p class="tagline">Build a wall, move back, or wait?</p>
         <p class="lead">A free tool that prices every option for a stretch of eroding coast,
         and tells you which is cheapest and when to start.</p>""")
@@ -447,29 +447,43 @@ def county_finder(city):
         html('<p class="small">Finds every home along a street and keeps the ones near the shoreline. '
              'In Los Angeles County (including Malibu) it also fills in assessed values from county records; '
              'elsewhere you type the values in.</p>')
-        a, b = st.columns([2, 1])
-        street = a.text_input('Street', placeholder='e.g. Broad Beach Rd', key='county-street')
-        max_ft = b.number_input('Within this far of the shoreline (ft)', 50, 2000, 400, 50, key='county-ft')
-        if st.button('Find homes', disabled=not (street and city), key='county-go'):
+        a, b, c, d = st.columns(4)
+        street = a.text_input('Street', placeholder='e.g. Cliff Dr', key='county-street')
+        town = b.text_input('City', value=city.split(',')[0].strip(), placeholder='e.g. Capitola',
+                            key='county-city')
+        county = c.text_input('County', placeholder='e.g. Santa Cruz', key='county-name')
+        state = d.text_input('State', value='California', key='county-state')
+        max_ft = st.number_input('Within this far of the shoreline (ft)', 50, 2000, 400, 50, key='county-ft')
+        if state.strip().lower() not in ('california', 'ca'):
+            st.warning('The shoreline data only covers California, so this works for California streets only.')
+        if st.button('Find homes', disabled=not (street and (town or county)), key='county-go'):
             import buildings
             import geo
             import parcels
-            source = 'county'
-            try:
-                with st.spinner('Searching Los Angeles County parcel records...'):
-                    homes = parcels.homes_on_street(street, city)
-            except Exception:
-                homes = []
+            homes, source = [], 'county'
+            if county.strip().lower().replace(' county', '') in ('', 'los angeles', 'la'):
+                try:   # Los Angeles County: values, sizes and units from county records
+                    with st.spinner('Searching Los Angeles County parcel records...'):
+                        homes = parcels.homes_on_street(street, town)
+                except Exception:
+                    homes = []
+            if not homes:
+                source = 'state'
+                try:   # any California county: addresses and locations from the statewide parcel map
+                    with st.spinner('Searching the California parcel map...'):
+                        homes = parcels.homes_statewide(street, town, county)
+                except Exception:
+                    homes = []
             if not homes:
                 source = 'osm'
-                try:
+                try:   # last resort: building footprints from OpenStreetMap
                     with st.spinner('Searching OpenStreetMap for buildings along that street...'):
-                        homes = buildings.homes_near_street(street, city)
+                        homes = buildings.homes_near_street(street, town or county)
                 except Exception as error:
                     st.error(f"Couldn't reach OpenStreetMap right now ({error}). Try again in a minute.")
                     return
                 if homes is None:
-                    st.warning(f"Couldn't find a street called \"{street}\" in {city} on OpenStreetMap. "
+                    st.warning(f"Couldn't find a street called \"{street}\" in {town or county}. "
                                "Check the spelling, or try the full name (e.g. Cliff Drive).")
                     return
             regions = shorelines()
@@ -486,13 +500,15 @@ def county_finder(city):
             st.session_state['own-length'] = coast_length_ft(found)
             st.session_state.own_props = found
             st.session_state.finder_source = source
-            st.session_state.county_note = (f"Added {len(found)} {'homes' if source == 'county' else 'buildings'} "
+            st.session_state.county_note = (f"Added {len(found)} {dict(county='homes', state='parcels').get(source, 'buildings')} "
                                             f"within {max_ft} ft of the shoreline, out of {len(homes)} along {street}.")
             st.rerun()
         if st.session_state.get('county_note'):
             st.success(st.session_state.county_note)
-            if st.session_state.get('finder_source') == 'osm':
-                html('<p class="small">These come from OpenStreetMap, which has no home values. Type each value '
+            if st.session_state.get('finder_source') in ('osm', 'state'):
+                where_from = ('the California parcel map' if st.session_state.finder_source == 'state'
+                              else 'OpenStreetMap')
+                html(f'<p class="small">These come from {where_from}, which has no home values. Type each value '
                      'into the table, or fill every blank one with a typical value for the area:</p>')
                 c, d = st.columns([2, 1])
                 typical = c.number_input('Typical home value ($)', 0, 100_000_000, 1_500_000, 50_000,
@@ -723,7 +739,7 @@ def tool():
 
     top = st.columns([1, 3.2, 1.3, 1.3])
     top[0].button('← Home', on_click=go, args=('home',))
-    top[1].markdown('<div class="tool-title">Coastal Erosion Decision Tool</div>', unsafe_allow_html=True)
+    top[1].markdown('<div class="tool-title">California Coastal Erosion Decision Tool</div>', unsafe_allow_html=True)
     top[2].button('Methods', on_click=go, args=('methods',), width='stretch')
     top[3].button('▶ Watch demo', on_click=start_demo, width='stretch')
 

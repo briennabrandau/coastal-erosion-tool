@@ -67,6 +67,8 @@ button[data-testid="stBaseButton-secondary"]:hover { border-color: var(--accent)
 .st-key-hero .tagline { font-family: 'Sora', sans-serif; font-weight: 300; font-size: clamp(1.2rem, 2.1vw, 1.7rem); color: #cfe6ff; margin: 0 0 1rem; letter-spacing: -0.01em; }
 .st-key-hero .lead { color: #a9c0d6; max-width: 540px; margin: 0 auto 1.2rem; }
 .st-key-hero .eyebrow, .st-key-hero .scroll-hint { text-align: center; }
+.st-key-hero h1 .state { display: block; font-size: 0.42em; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 0.25em; font-weight: 600; }
 .st-key-hero button[data-testid="stBaseButton-primary"] { padding: 0.8rem 2rem; font-size: 1.05rem; }
 .scroll-hint { margin-top: 2.5rem; font-size: 0.8rem; color: var(--muted); letter-spacing: 0.08em; }
 

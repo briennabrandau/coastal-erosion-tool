@@ -1,4 +1,4 @@
-# Coastal Erosion Decision Tool
+# California Coastal Erosion Decision Tool
 
 Helps a California coastal community decide whether to **wait, build a rock revetment, build a concrete seawall, or plan a managed retreat**, and when to start, by comparing what each option costs from 2026 to 2100 in today's dollars.
 
