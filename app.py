@@ -364,6 +364,39 @@ def assumption_panel(s, area):
 
 
 # ---------- Your own area (built on the page, no spreadsheet needed) ----------
+TYPICAL_BEACH_FT = 35    # middle of the three tested areas (20, 36 and 44 ft)
+VISITS_PER_FT = 2.7      # beach visits per foot of coast, middle of the tested areas (0.7, 2.7 and 20)
+
+
+def visits_guess(length_ft):
+    return int(round(length_ft * VISITS_PER_FT, -2))
+
+
+def area_guesses(props, street_name, town):
+    """Educated guesses for the area-wide numbers, from the homes found or measured:
+    street-to-shoreline from where the street is, beach width from cliff edges (when entered),
+    and visits from the coast length."""
+    import geo
+    guesses = {}
+    if street_name and town:
+        spot = geo.geocode(f'{street_name}, {town}, CA')
+        if spot:
+            distance, _ = geo.measure(shorelines(), *spot)
+            if 0 < distance < 5000:
+                guesses['own-street-ft'] = int(round(distance, -1))
+    both = props.dropna(subset=['Distance (ft)', engine.CLIFF_COLUMN]) if engine.CLIFF_COLUMN in props else props.iloc[:0]
+    if not both.empty:   # beach = from the waterline back to the cliff
+        gap = float((both['Distance (ft)'] - both[engine.CLIFF_COLUMN]).median())
+        if 0 < gap < 2000:
+            guesses['own-beach-ft'] = int(round(gap))
+    placed = props.dropna(subset=['Lon', 'Lat']) if {'Lon', 'Lat'} <= set(props.columns) else props.iloc[:0]
+    length = coast_length_ft(placed) if len(placed) > 1 else None
+    if length:
+        guesses['own-length'] = length
+        guesses['own-visits'] = visits_guess(length)
+    return guesses
+
+
 def own_area():
     """Lets someone describe their own stretch of coast. Returns (name, props, settings) or None."""
     defaults = template_settings()
@@ -379,7 +412,7 @@ def own_area():
              'look up how far each is from the shore and how fast the coast is moving there.</p>')
         # Where the coast is: used to find homes and to look up typed-in addresses
         a, b, c, d = st.columns(4)
-        street = a.text_input('Street', placeholder='e.g. Cliff Dr', key='county-street')
+        street_name = street = a.text_input('Street', placeholder='e.g. Cliff Dr', key='county-street')
         town = b.text_input('City', placeholder='e.g. Capitola', key='county-city')
         county = c.text_input('County', placeholder='e.g. Santa Cruz', key='county-name')
         state = d.text_input('State', value='California', key='county-state')
@@ -406,15 +439,34 @@ def own_area():
                 engine.RATE_COLUMN: st.column_config.NumberColumn('Erosion (ft/yr)', format='%.2f', disabled=True),
                 engine.UNITS_COLUMN: st.column_config.NumberColumn('Housing units', min_value=1),
             })
-        c, d, e = st.columns(3)
+        # Area-wide numbers. Each starts from an educated guess and is updated when homes are found or measured.
+        for key, value in st.session_state.pop('own_pending', {}).items():
+            st.session_state[key] = value
         st.session_state.setdefault('own-length', 1000)
+        st.session_state.setdefault('own-street-ft', 200)
+        st.session_state.setdefault('own-beach-ft', TYPICAL_BEACH_FT)
+        st.session_state.setdefault('own-visits', visits_guess(st.session_state['own-length']))
+        st.session_state.setdefault('own-starts', 2016)
+        c, d, e = st.columns(3)
         length = c.number_input('Length of coast (ft)', 0, 100_000, step=100, key='own-length',
-                                help='Filled in automatically when homes are found from county records')
-        street = d.number_input('Street to shoreline (ft)', 0, 5000, 200, 10)
-        beach_width = e.number_input('Beach width today (ft)', 0, 2000, 100, 10)
-        visits = c.number_input('Beach visits per year', 0, 10_000_000, 50_000, 1000)
-        starts = d.number_input('Year erosion reaches assets', 2016, 2100, 2016,
-                                help='2016 if it is already eroding; the year an old wall should fail if armored')
+                                help='How long this stretch is along the shore. Walls are priced per foot, so this '
+                                     'sets what a wall costs. Filled in from the homes found.')
+        street = d.number_input('Street to shoreline (ft)', 0, 5000, step=10, key='own-street-ft',
+                                help='How far the road is from the shoreline. Sets the year erosion reaches the '
+                                     'street, after which the road and pipes count as a cost of waiting. Measured '
+                                     'from the street’s location when you find or measure homes.')
+        beach_width = e.number_input('Beach width today (ft)', 0, 2000, step=5, key='own-beach-ft',
+                                     help='How wide the sand is now. A wall squeezes the beach in front of it, and this '
+                                          f'sets the year it’s gone. Starts at {TYPICAL_BEACH_FT} ft (typical of the '
+                                          'tested areas); worked out from cliff edges when you enter them.')
+        visits = c.number_input('Beach visits per year', 0, 10_000_000, step=500, key='own-visits',
+                                help='Trips people make to this beach a year. Each is worth the “value of one '
+                                     'beach visit” slider, and lost visits count as a cost of a wall. Estimated '
+                                     f'from the coast length ({VISITS_PER_FT:g} visits per foot, the middle of the '
+                                     'tested areas); use a city count if you have one.')
+        starts = d.number_input('Year erosion reaches assets', 2016, 2100, key='own-starts',
+                                help='When the coast starts eating into homes and streets. Leave at 2016 if it’s '
+                                     'eroding now; if an old wall holds it back, enter the year it should fail.')
         if e.button('📍 Measure addresses', type='primary', disabled=not city or table.empty,
                     width='stretch'):
             import geo
@@ -423,6 +475,7 @@ def own_area():
                                                    progress=lambda f, text: bar.progress(f, text))
             bar.empty()
             st.session_state.own_props = props
+            st.session_state.own_pending = area_guesses(props, street_name, town)
             if not_found:
                 st.warning("Couldn't find: " + ', '.join(not_found))
             st.rerun()
@@ -589,7 +642,7 @@ def county_finder(street, town, county):
             value_note = ''
             if source != 'county':   # no values on these maps: fill them in automatically
                 found, value_note = fill_market_values(found, street, town)
-            st.session_state['own-length'] = coast_length_ft(found)
+            st.session_state.own_pending = area_guesses(found, street, town)
             st.session_state.own_props = found
             st.session_state.finder_source = source
             st.session_state.value_note = value_note
