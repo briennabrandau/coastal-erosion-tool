@@ -131,14 +131,22 @@ def size_factors(names, lot_sqft):
 
     Bigger lots are usually worth more, but not proportionally, so the factor is the square root of
     (this lot / the middle lot), kept between 0.35x and 4x. Apartments and condos at one address share
-    their lot, so each unit gets its share of it. Returns a list of factors (1.0 where size is unknown)."""
+    their lot, so each unit gets its share of it, and units are compared with other units and houses with
+    other houses (a few tiny condo shares would otherwise make every house look huge).
+    Returns a list of factors (1.0 where size is unknown)."""
     import statistics
     import values
     buildings = [values.without_unit(n) for n in names]
+    is_unit = [values.normalize(n) != b for n, b in zip(names, buildings)]
     sharing = {b: buildings.count(b) for b in buildings}
     per_home = [(a / sharing[b]) if a and a > 0 else None for a, b in zip(lot_sqft, buildings)]
-    known = [x for x in per_home if x]
-    if len(known) < 3:
-        return [1.0] * len(per_home)
-    middle = statistics.median(known)
-    return [min(max((x / middle) ** 0.5, 0.35), 4.0) if x else 1.0 for x in per_home]
+    factors = [1.0] * len(per_home)
+    for kind in (True, False):
+        known = [x for x, u in zip(per_home, is_unit) if x and u == kind]
+        if len(known) < 3:
+            continue
+        middle = statistics.median(known)
+        for i, (x, u) in enumerate(zip(per_home, is_unit)):
+            if x and u == kind:
+                factors[i] = min(max((x / middle) ** 0.5, 0.35), 4.0)
+    return factors

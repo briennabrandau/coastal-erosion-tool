@@ -591,10 +591,15 @@ def fill_market_values(found, street, town, step=lambda fraction, text: None):
         step(0.74, 'Step 4 of 4: getting local prices per sq ft (Redfin; the first time after a restart '
                    'this large download can take a minute or two)...')
         ppsf = safely(redfin_ppsf_values, {})
+        missing = [] if ppsf else ['Redfin prices per sq ft']
         step(0.88, 'Step 4 of 4: getting typical house and condo values by ZIP code (Zillow)...')
         houses = safely(lambda: zillow_kind_values('house'), {})
         condos = safely(lambda: zillow_kind_values('condo'), {})
         typical = safely(zillow_zip_values, {})
+        if not (houses or condos or typical):
+            missing.append('Zillow ZIP values')
+        if found['Square feet'].notna().sum() == 0:
+            missing.append('building sizes (OpenStreetMap)')
         step(0.97, 'Step 4 of 4: filling in values...')
         lots = found['Lot sqft'] if 'Lot sqft' in found else [None] * len(found)
         factor = dict(zip(found.index, market.size_factors(list(found['Name']), list(lots))))
@@ -615,6 +620,8 @@ def fill_market_values(found, street, town, step=lambda fraction, text: None):
                     'typical value for the ZIP code (Zillow)')
     note = ('Values filled automatically: ' + '; '.join(f'{n} from {k}' for k, n in counts.items()) + '.'
             if counts else '')
+    if blank.any() and missing:
+        note += f" Couldn't get {', '.join(missing)} this time, so those values are less precise; search again later."
     return found, note
 
 

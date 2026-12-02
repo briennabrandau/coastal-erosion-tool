@@ -192,10 +192,11 @@ def test_zillow_zip_file():
 def test_size_factors():
     """Bigger lots get more than the ZIP's typical value; condo units share their building's lot."""
     import market
-    f = market.size_factors(['1 A St', '2 A St', '3 A St', '9 B St Apt 1', '9 B St Apt 2', '5 A St'],
-                            [5000, 5000, 20000, 8000, 8000, None])
+    f = market.size_factors(["1 A St", "2 A St", "3 A St", "9 B St Apt 1", "9 B St Apt 2", "5 A St", "7 C St Apt 1"],
+                            [5000, 5000, 20000, 8000, 8000, None, 2000])
     assert f[0] == 1.0 and abs(f[2] - 2.0) < 1e-9          # 4x the lot -> 2x the value
-    assert abs(f[3] - (4000 / 5000) ** 0.5) < 1e-9         # each unit gets half the building's lot
+    assert abs(f[3] - (4000 / 4000) ** 0.5) < 1e-9         # units: half the building's lot, vs other units
+    assert abs(f[6] - (2000 / 4000) ** 0.5) < 1e-9
     assert f[5] == 1.0                                     # unknown size: typical value
 
 
