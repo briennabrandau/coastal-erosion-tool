@@ -23,7 +23,7 @@ def overpass(query):
     last_error = None
     for url in OVERPASS_SERVERS:
         try:
-            r = requests.post(url, data={'data': query}, timeout=(8, 35),   # give up on a busy server fast
+            r = requests.post(url, data={'data': query}, timeout=(6, 20),   # give up on a busy server fast
                               headers={'User-Agent': 'coastal-erosion-decision-tool'})
             r.raise_for_status()
             return r.json()
@@ -143,9 +143,13 @@ def street_box(street, city):
 def homes_near_street(street, city):
     """Buildings around a street anywhere in California (OpenStreetMap). No values: those are typed in.
     Returns a list of homes (same columns as parcels.homes_on_street), or None if the street isn't found."""
-    box = street_box(street, city)
-    if box is None:
+    # One OpenStreetMap request instead of two: find the street with the address lookup
+    # (fast, not OpenStreetMap), then ask only for buildings within about 450 m of it.
+    spot = geo.geocode(f"{street}, {city}")
+    if spot is None:
         return None
+    lon, lat = spot
+    box = (lat - 0.004, lon - 0.005, lat + 0.004, lon + 0.005)
     found = fetch(*box)
     homes = []
     for i, b in found.iterrows():
