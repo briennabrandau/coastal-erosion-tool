@@ -130,8 +130,10 @@ def template_settings():
 def home():
     html('<div class="page-home"></div>')
     with st.container(key='hero'):
-        html("""<div class="eyebrow">2026 to 2100</div>
-        <h1><span class="state">California</span>Coastal Erosion<br>Decision Tool</h1>
+        html("""<div class="side-state" aria-hidden="true">California*</div>
+        <div class="soon">* Soon to expand to more coasts</div>
+        <div class="eyebrow">California coast · 2026 to 2100</div>
+        <h1>Coastal Erosion<br>Decision Tool</h1>
         <p class="tagline">Build a wall, move back, or wait?</p>
         <p class="lead">A free tool that prices every option for a stretch of eroding coast,
         and tells you which is cheapest and when to start.</p>""")
