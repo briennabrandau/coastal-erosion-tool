@@ -95,3 +95,9 @@ with at least 4 m of drop below it. Checked against a hand measurement: 539 Espl
 vs 139 ft measured in Google Maps. The old cliff map is the backup, and USGS's measured cliff retreat rate
 for the nearest stretch (within 300 m) is used for the home. Distances are from the home's map point
 (parcel center or address lookup), so a misplaced address gives a wrong distance.
+
+**What waiting leaves out.** The cost of waiting counts homes, demolition, streets and pipes, and storm
+repairs to an existing wall. It doesn't count emergency demolitions when a bluff fails suddenly,
+temporary housing for displaced residents, or the disruption of losing several homes at once, because
+there's no reliable public figure for them. So when waiting and another option are close (within 10%),
+the tool says so: the uncounted costs would favor acting earlier.

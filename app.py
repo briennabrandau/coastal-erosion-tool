@@ -985,6 +985,24 @@ def cached_pathway(props, s):
     return engine.best_pathway(props, s)
 
 
+CLOSE_CALL = 0.10   # the two cheapest options within 10% of each other
+
+
+def close_call_note(totals):
+    """A plain warning when the two cheapest options cost almost the same, or '' if they don't."""
+    (first, low), (second, high) = sorted(totals.items(), key=lambda kv: kv[1])[:2]
+    if low <= 0 or high / low - 1 > CLOSE_CALL:
+        return ''
+    label = lambda option: 'waiting' if option == 'Do nothing' else option.lower()
+    note = f"{label(first).capitalize()} and {label(second)} are within {high / low - 1:.0%} of each other here, so this is a close call."
+    if 'Do nothing' in (first, second):
+        note += (" Costs the tool doesn't count, like emergency demolitions when a bluff fails suddenly and "
+                 "displaced residents, would favor acting earlier.")
+    else:
+        note += ' Small changes in costs could flip the answer; see the what-if tests.'
+    return f'<p class="small holds close-call">⚖ {note}</p>'
+
+
 def tool():
     html('<div class="page-tool"></div>')
     if not st.session_state.get('demo_offered'):
@@ -1043,7 +1061,7 @@ def tool():
             <div><b>{result['first_loss']}</b><span>first loss if waiting</span></div>{third}</div>
             <p class="small holds">{range_text}</p>
             <p class="small holds">Same answer in {tests - flips} of {tests} what-if tests, each changing one
-            assumption.</p>""")
+            assumption.</p>{close_call_note(result['totals'])}""")
             with st.expander('See the what-if tests'):
                 html(what_if_list(sens))
 
