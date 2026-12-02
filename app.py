@@ -744,22 +744,22 @@ def county_finder(street, town, county):
             if st.session_state.get('finder_source') in ('osm', 'state'):
                 where_from = ("California's statewide parcel map" if st.session_state.finder_source == 'state'
                               else 'OpenStreetMap')
-                if st.session_state.get('value_note'):
-                    html(f'<p class="small">Found these on {where_from}, which shows where each home is but not '
-                         f"what it's worth. {st.session_state.value_note} The Source column says where each "
-                         'value came from; edit any of them, or fill remaining blanks with one typical price:</p>')
-                else:
-                    html(f'<p class="small">Found these on {where_from}. It shows where each home is, but not what '
-                         "it's worth, so the Value column is blank. Type in a value for each home, or fill them "
-                         'all at once with a typical home price for the area:</p>')
-                c, d = st.columns([2, 1])
-                typical = c.number_input('Typical home value ($)', 0, 100_000_000, 1_500_000, 50_000,
-                                         key='typical-value', label_visibility='collapsed')
-                if d.button('Fill blank values', key='fill-values', width='stretch'):
-                    table = st.session_state.own_props.copy()
-                    table['Value ($)'] = table['Value ($)'].fillna(typical)
-                    st.session_state.own_props = table
-                    st.rerun()
+                blanks = int(st.session_state.own_props['Value ($)'].isna().sum())
+                html(f'<p class="small">Found these on {where_from}, which shows where each home is but not '
+                     f"what it's worth. {st.session_state.get('value_note', '')} The Source column says where "
+                     'each value came from; edit any value in the table.</p>')
+                if blanks:   # only when the automatic values couldn't cover every home
+                    html(f'<p class="small">{blanks} home{"s" if blanks != 1 else ""} still '
+                         f'{"have" if blanks != 1 else "has"} no value. Type them in, or fill them all with one '
+                         'typical price:</p>')
+                    c, d = st.columns([2, 1])
+                    typical = c.number_input('Typical home value ($)', 0, 100_000_000, 1_500_000, 50_000,
+                                             key='typical-value', label_visibility='collapsed')
+                    if d.button('Fill blank values', key='fill-values', width='stretch'):
+                        table = st.session_state.own_props.copy()
+                        table['Value ($)'] = table['Value ($)'].fillna(typical)
+                        st.session_state.own_props = table
+                        st.rerun()
                 paste_values()
             else:
                 html('<p class="small">Values are <b>assessed values</b>, which under Proposition 13 rise at most 2% '
