@@ -73,3 +73,16 @@ What this means:
 - Property values: Realtor.com estimates (see each area's Source column)
 - Historical bluff retreat rate: Hapke et al., *Sea-cliff erosion at Pacifica, California, caused by 1997–98 El Niño storms*, USGS publication 70033640
 - Address lookup: ArcGIS World Geocoder, with OpenStreetMap as a backup
+
+## Home values outside Los Angeles County
+
+LA County publishes assessed values, so homes there fill in automatically. Elsewhere, "Find homes"
+fills values in automatically from:
+
+1. **RentCast market estimates**, one per home, when a RentCast API key is saved. In Streamlit Cloud,
+   open the app's **Settings → Secrets** and add `RENTCAST_API_KEY = "your-key"`. The free plan allows
+   50 lookups a month; each home is looked up once and remembered, and one search looks up at most 60.
+2. **Zillow's typical home value for the ZIP code** (Zillow Home Value Index), for anything still blank.
+   Free, no key needed.
+
+Any value can still be edited in the table, or pasted from a real estate page.

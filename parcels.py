@@ -93,7 +93,7 @@ def lookup(address, city):
 # It has each parcel's address and location but no assessed values, so values are typed in.
 STATE_SERVICE = ('https://gis.water.ca.gov/arcgis/rest/services/planning/'
                  'i15_Parcels_Assessor_Lightbox/MapServer/0/query')
-STATE_FIELDS = ['SITE_ADDR', 'SITE_CITY', 'COUNTYNAME', 'LATITUDE', 'LONGITUDE']
+STATE_FIELDS = ['SITE_ADDR', 'SITE_CITY', 'SITE_ZIP', 'COUNTYNAME', 'LATITUDE', 'LONGITUDE']
 
 
 def street_base(street):
@@ -116,6 +116,7 @@ def _state_home(feature):
         lon, lat = center.x, center.y
     return {'Name': str(a.get('SITE_ADDR') or '').title(), 'Value ($)': float('nan'),
             'Square feet': None, 'Housing units': 1, 'Lon': lon, 'Lat': lat,
+            'ZIP': str(a.get('SITE_ZIP') or '')[:5] or None,
             'Source': 'California parcel map (DWR); value typed in'}
 
 

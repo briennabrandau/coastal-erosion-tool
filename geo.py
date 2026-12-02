@@ -55,6 +55,19 @@ def geocode(address):
     return None
 
 
+def zip_of(address):
+    """The ZIP code of an address or street ('Cliff Dr, Capitola, CA'), or None."""
+    try:
+        r = requests.get(
+            'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates',
+            params={'SingleLine': address, 'f': 'json', 'maxLocations': 1, 'outFields': 'Postal'}, timeout=20)
+        candidates = r.json().get('candidates', [])
+        postal = candidates[0]['attributes'].get('Postal') if candidates else None
+        return str(postal)[:5] if postal else None
+    except Exception:
+        return None
+
+
 def measure(regions, lon, lat):
     """Distance (ft) to the 2016 shoreline and erosion rate (ft/yr) at one point."""
     point = gpd.GeoSeries([Point(lon, lat)], crs=4326).to_crs(CA_CRS).iloc[0]

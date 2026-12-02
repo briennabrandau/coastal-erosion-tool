@@ -44,8 +44,9 @@ def fetch(south, west, north, east):
         flats = pd.to_numeric(tags.get('building:flats'), errors='coerce')
         rows.append({'lon': center['lon'], 'lat': center['lat'], 'kind': kind,
                      'units': int(flats) if pd.notna(flats) and flats > 0 else None,
-                     'address': ' '.join(x for x in [tags.get('addr:housenumber'), tags.get('addr:street')] if x)})
-    return pd.DataFrame(rows, columns=['lon', 'lat', 'kind', 'units', 'address'])
+                     'address': ' '.join(x for x in [tags.get('addr:housenumber'), tags.get('addr:street')] if x),
+                     'zip': (tags.get('addr:postcode') or '')[:5] or None})
+    return pd.DataFrame(rows, columns=['lon', 'lat', 'kind', 'units', 'address', 'zip'])
 
 
 def cliff_gap_ft(props):
@@ -156,6 +157,6 @@ def homes_near_street(street, city):
         homes.append({'Name': b['address'] or f"Building near {street.title()} #{i + 1}",
                       'Value ($)': float('nan'), 'Square feet': None,
                       'Housing units': b['units'] if pd.notna(b['units']) else 1,
-                      'Lon': b['lon'], 'Lat': b['lat'],
+                      'Lon': b['lon'], 'Lat': b['lat'], 'ZIP': b['zip'],
                       'Source': 'OpenStreetMap building; value typed in'})
     return homes

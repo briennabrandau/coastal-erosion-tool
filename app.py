@@ -450,6 +450,66 @@ def coast_length_ft(homes):
     return int(round(span * geo.FT_PER_M, -1))
 
 
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
+def zillow_zip_values():
+    import market
+    return market.zip_values('CA')
+
+
+@st.cache_data(persist='disk', show_spinner=False)
+def rentcast_estimate(address, key):
+    import market
+    return market.rentcast_value(address, key)
+
+
+def fill_market_values(found, street, town):
+    """Fill blank values automatically: RentCast per-home estimates when a key is saved, then Zillow's
+    typical value for each home's ZIP code. Returns (table, one-line note of what was filled)."""
+    import geo
+    import market
+    found = found.copy()
+    if 'ZIP' not in found:
+        found['ZIP'] = None
+    notes = []
+    key = market.rentcast_key(st.secrets)
+    if key:
+        todo = found.index[found['Value ($)'].isna()][:market.MAX_LOOKUPS]
+        got = 0
+        with st.spinner(f'Looking up market estimates for {len(todo)} homes (RentCast)...'):
+            for i in todo:
+                zip_code = found.at[i, 'ZIP'] or ''
+                try:
+                    value = rentcast_estimate(f"{found.at[i, 'Name']}, {town}, CA {zip_code}".strip(), key)
+                except Exception:
+                    value = None
+                if value:
+                    found.at[i, 'Value ($)'] = value
+                    found.at[i, 'Source'] = 'Market estimate (RentCast)'
+                    got += 1
+        notes.append(f'{got} from RentCast market estimates')
+    blank = found['Value ($)'].isna()
+    if blank.any():
+        street_zip = None
+        if found.loc[blank, 'ZIP'].isna().any():
+            street_zip = geo.zip_of(f'{street}, {town}, CA')
+        try:
+            with st.spinner("Getting typical home values by ZIP code (Zillow)..."):
+                typical = zillow_zip_values()
+        except Exception:
+            typical = {}
+        filled = 0
+        for i in found.index[blank]:
+            zip_code = found.at[i, 'ZIP'] or street_zip
+            if zip_code and zip_code in typical:
+                found.at[i, 'Value ($)'] = typical[zip_code]
+                found.at[i, 'Source'] = f'Typical home value for ZIP {zip_code} (Zillow Home Value Index)'
+                filled += 1
+        if filled:
+            notes.append(f"{filled} with the typical home value for the ZIP code (Zillow)")
+    note = ('Values filled automatically: ' + '; '.join(notes) + '.') if notes else ''
+    return found, note
+
+
 def paste_values():
     """Fill values by pasting a street's page from a real estate site (copied by the person, not fetched)."""
     import values
@@ -526,9 +586,13 @@ def county_finder(street, town, county):
                 return
             found = pd.DataFrame(kept).sort_values('Name').reset_index(drop=True)
             found[engine.CLIFF_COLUMN] = float('nan')
+            value_note = ''
+            if source != 'county':   # no values on these maps: fill them in automatically
+                found, value_note = fill_market_values(found, street, town)
             st.session_state['own-length'] = coast_length_ft(found)
             st.session_state.own_props = found
             st.session_state.finder_source = source
+            st.session_state.value_note = value_note
             st.session_state.county_note = (f"Added {len(found)} {dict(county='homes', state='parcels').get(source, 'buildings')} "
                                             f"within {max_ft} ft of the shoreline, out of {len(homes)} along {street}.")
             st.rerun()
@@ -537,9 +601,14 @@ def county_finder(street, town, county):
             if st.session_state.get('finder_source') in ('osm', 'state'):
                 where_from = ("California's statewide parcel map" if st.session_state.finder_source == 'state'
                               else 'OpenStreetMap')
-                html(f'<p class="small">Found these on {where_from}. It shows where each home is, but not what '
-                     "it's worth, so the Value column is blank. Type in a value for each home, or fill them all at "
-                     'once with a typical home price for the area:</p>')
+                if st.session_state.get('value_note'):
+                    html(f'<p class="small">Found these on {where_from}, which shows where each home is but not '
+                         f"what it's worth. {st.session_state.value_note} The Source column says where each "
+                         'value came from; edit any of them, or fill remaining blanks with one typical price:</p>')
+                else:
+                    html(f'<p class="small">Found these on {where_from}. It shows where each home is, but not what '
+                         "it's worth, so the Value column is blank. Type in a value for each home, or fill them "
+                         'all at once with a typical home price for the area:</p>')
                 c, d = st.columns([2, 1])
                 typical = c.number_input('Typical home value ($)', 0, 100_000_000, 1_500_000, 50_000,
                                          key='typical-value', label_visibility='collapsed')

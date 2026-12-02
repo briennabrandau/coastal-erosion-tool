@@ -177,3 +177,13 @@ Sold
     got = values.match(['4930 Cliff Drive', '4800 Opal Cliff Dr', '4960 Cliff Dr Apt 1', '1 Nowhere Rd'], pasted)
     assert got == {'4930 Cliff Drive': 4_500_000, '4800 Opal Cliff Dr': 727_700 + 559_300,
                    '4960 Cliff Dr Apt 1': 1_180_100}
+
+
+def test_zillow_zip_file():
+    """Zillow's ZIP code file -> the latest typical value per ZIP, for one state."""
+    import market
+    text = ('RegionID,SizeRank,RegionName,RegionType,StateName,State,City,Metro,CountyName,2026-09-30,2026-10-31\n'
+            '1,1,95010,zip,CA,CA,Capitola,Santa Cruz,Santa Cruz County,1500000.5,1525000.2\n'
+            '2,2,10001,zip,NY,NY,New York,NYC,New York County,900000,910000\n'
+            '3,3,93001,zip,CA,CA,Ventura,Oxnard,Ventura County,800000,\n')
+    assert market.parse_zip_text(text) == {'95010': 1525000, '93001': 800000}
