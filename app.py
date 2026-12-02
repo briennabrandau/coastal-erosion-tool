@@ -551,14 +551,19 @@ def fill_market_values(found, street, town):
         except Exception:
             typical = {}
         filled = 0
+        sizes = found['Lot sqft'] if 'Lot sqft' in found else [None] * len(found)
+        factor = dict(zip(found.index, market.size_factors(list(found['Name']), list(sizes))))
         for i in found.index[blank]:
             zip_code = found.at[i, 'ZIP'] or street_zip
             if zip_code and zip_code in typical:
-                found.at[i, 'Value ($)'] = typical[zip_code]
-                found.at[i, 'Source'] = f'Typical home value for ZIP {zip_code} (Zillow Home Value Index)'
+                found.at[i, 'Value ($)'] = round(typical[zip_code] * factor[i], -3)
+                found.at[i, 'Source'] = (f'Typical home value for ZIP {zip_code} (Zillow), '
+                                         f'x{factor[i]:.2f} for lot size' if factor[i] != 1.0 else
+                                         f'Typical home value for ZIP {zip_code} (Zillow Home Value Index)')
                 filled += 1
         if filled:
-            notes.append(f"{filled} with the typical home value for the ZIP code (Zillow)")
+            notes.append(f"{filled} from the typical home value for the ZIP code (Zillow), scaled by lot size, "
+                         "with apartments and condos sharing their building's lot")
     note = ('Values filled automatically: ' + '; '.join(notes) + '.') if notes else ''
     return found, note
 

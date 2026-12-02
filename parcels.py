@@ -104,12 +104,20 @@ def street_base(street):
     return ' '.join(words)
 
 
+def lot_sqft(rings):
+    """Area of a parcel outline (lon/lat rings) in square feet."""
+    from pyproj import Transformer
+    from shapely.ops import transform
+    to_ca = Transformer.from_crs(4326, 3310, always_xy=True).transform   # California Albers, meters
+    return transform(to_ca, Polygon(rings[0])).area * 10.7639
+
+
 def _state_home(feature):
     """One statewide parcel -> the columns the tool uses (value left blank)."""
     a = feature['attributes']
+    rings = (feature.get('geometry') or {}).get('rings')
     lon, lat = a.get('LONGITUDE'), a.get('LATITUDE')
     if not lon or not lat:
-        rings = (feature.get('geometry') or {}).get('rings')
         if not rings:
             return None
         center = Polygon(rings[0]).centroid
@@ -117,6 +125,7 @@ def _state_home(feature):
     return {'Name': str(a.get('SITE_ADDR') or '').title(), 'Value ($)': float('nan'),
             'Square feet': None, 'Housing units': 1, 'Lon': lon, 'Lat': lat,
             'ZIP': str(a.get('SITE_ZIP') or '')[:5] or None,
+            'Lot sqft': round(lot_sqft(rings)) if rings else None,
             'Source': 'California parcel map (DWR); value typed in'}
 
 
