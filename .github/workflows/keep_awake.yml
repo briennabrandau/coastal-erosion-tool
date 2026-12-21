@@ -2,6 +2,8 @@ name: Keep the app awake
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]   # also on every update, so a fresh deploy gets woken right away
   schedule:
     - cron: '23 */6 * * *'   # every 6 hours (Community Cloud sleeps after about 12 hours without visitors)
 

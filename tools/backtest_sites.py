@@ -29,14 +29,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # number, street, city, county, year lost, what happened, source
 SITES = [
     ('310', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2016,
-     'Apartment building evacuated as unsafe, later demolished',
-     'https://www.sfchronicle.com/bayarea/article/Perilous-cliffhangers-of-Pacifica-tell-a-6794785.php'),
-    ('320', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2016,
-     'Apartment building condemned with 310 and 330, later demolished',
-     'METHODS.md; City of Pacifica'),
-    ('330', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2016,
-     'Apartment building condemned with 310 and 320, later demolished',
-     'METHODS.md; City of Pacifica'),
+     'Apartment building yellow-tagged as uninhabitable (Jan 25, 2016), later demolished',
+     'https://nbcbayarea.com/news/local/pacifica-residents-fight-evacuation-geologists-say-crumbling-cliffs-are-clear-danger/142520'),
+    ('320', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2010,
+     'Apartment building evacuated and red-tagged (2010), demolished 2016',
+     'https://cityofpacifica.org/home/showpublisheddocument/8176/637868463264830000'),
+    ('330', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2010,
+     'Apartment building evacuated and red-tagged (2010), demolished 2016',
+     'https://cityofpacifica.org/home/showpublisheddocument/8176/637868463264830000'),
     ('6015', 'Highway 1', 'Bodega Bay', 'Sonoma', 2014,
      'House demolished under an emergency permit (Gleason Beach)',
      'https://permitsonoma.org/residentialdemolitionandroadclosureat6015and6033highway1bodegabay'),
@@ -58,14 +58,19 @@ SITES = [
 ]
 
 
+# Highway addresses are written many ways on the parcel map
+STREET_SPELLINGS = {'Highway 1': ['Highway 1', 'Hwy 1', 'State Highway 1', 'Coast Highway', 'Shoreline Highway']}
+
+
 def locate(number, street, city, county):
     """The parcel point for an address on the statewide parcel map, else a geocoded point."""
-    try:
-        for home in parcels.homes_statewide(street, city, county) or []:
-            if home['Name'].split()[:1] == [number]:
-                return home['Lon'], home['Lat'], 'parcel map'
-    except Exception as e:
-        print(f'  parcel map failed for {number} {street}: {e}')
+    for spelling in STREET_SPELLINGS.get(street, [street]):
+        try:
+            for home in parcels.homes_statewide(spelling, city, county) or []:
+                if home['Name'].split()[:1] == [number]:
+                    return home['Lon'], home['Lat'], 'parcel map'
+        except Exception as e:
+            print(f'  parcel map failed for {number} {spelling}: {e}')
     found = geo.geocode(f'{number} {street}, {city}, CA')
     return (*found, 'address search') if found else (None, None, None)
 
