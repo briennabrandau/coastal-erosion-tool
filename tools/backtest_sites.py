@@ -99,7 +99,9 @@ def backtest(site, cliff_data, regions):
     # The fix: measure from the building's ocean-facing wall, and count it lost at the setback
     try:
         outlines = buildings.footprints(lat - 0.0005, lon - 0.0005, lat + 0.0005, lon + 0.0005)
-    except Exception:
+        print(f'  {len(outlines)} building outlines nearby')
+    except Exception as e:
+        print(f'  building outlines unavailable: {e}')
         outlines = None
     wall_ft = geo.wall_offset_ft(regions, lon, lat, outlines)
     setback = engine.DEFAULTS['cliff_setback_ft']
@@ -107,7 +109,8 @@ def backtest(site, cliff_data, regions):
     return {**row, 'Predicted (cliff edge)': by_edge, 'Error (years)': by_edge - lost,
             'Predicted (waterline)': by_water, 'Waterline error (years)': by_water - lost,
             'Wall past point (ft)': round(wall_ft), 'Predicted (wall + setback)': by_wall,
-            'Fixed error (years)': by_wall - lost}
+            'Fixed error (years)': by_wall - lost,
+            'Outlines nearby': None if outlines is None else len(outlines)}
 
 
 def report(table):
