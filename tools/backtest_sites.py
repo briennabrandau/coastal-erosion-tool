@@ -17,9 +17,11 @@ import pandas as pd
 from shapely.ops import nearest_points
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import cliffs   # noqa: E402
-import geo      # noqa: E402
-import parcels  # noqa: E402
+import buildings  # noqa: E402
+import cliffs     # noqa: E402
+import engine     # noqa: E402
+import geo        # noqa: E402
+import parcels    # noqa: E402
 
 FT_PER_M = 3.28084
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,8 +96,18 @@ def backtest(site, cliff_data, regions):
         return {**row, 'Note': 'no measured retreat here'}
     by_edge = round(map_year + edge_ft / rate_ft)
     by_water = round(map_year + water_ft / rate_ft)
+    # The fix: measure from the building's ocean-facing wall, and count it lost at the setback
+    try:
+        outlines = buildings.footprints(lat - 0.0005, lon - 0.0005, lat + 0.0005, lon + 0.0005)
+    except Exception:
+        outlines = None
+    wall_ft = geo.wall_offset_ft(regions, lon, lat, outlines)
+    setback = engine.DEFAULTS['cliff_setback_ft']
+    by_wall = round(map_year + max(edge_ft - wall_ft - setback, 0) / rate_ft)
     return {**row, 'Predicted (cliff edge)': by_edge, 'Error (years)': by_edge - lost,
-            'Predicted (waterline)': by_water, 'Waterline error (years)': by_water - lost}
+            'Predicted (waterline)': by_water, 'Waterline error (years)': by_water - lost,
+            'Wall past point (ft)': round(wall_ft), 'Predicted (wall + setback)': by_wall,
+            'Fixed error (years)': by_wall - lost}
 
 
 def report(table):
@@ -103,7 +115,10 @@ def report(table):
     lines = ['# Backtest on real losses', '',
              'Pretend it is 1998 or 2002 (the year of the USGS cliff map), before each loss, and predict '
              'when the cliff edge reaches the building from its distance and the historic retreat rate. '
-             'A positive error means the prediction was late. Made by `tools/backtest_sites.py`.', '']
+             'A positive error means the prediction was late. "Wall + setback" is the tool now: distance '
+             "from the building's ocean-facing wall (today's OpenStreetMap outline; some of these buildings "
+             'have since been cut back, so this still leans late), counted lost 10 ft before the edge '
+             'arrives. Made by `tools/backtest_sites.py`.', '']
     if len(tested):
         err, werr = tested['Error (years)'], tested['Waterline error (years)']
         places = tested['Building'].str.split(', ').str[-1].nunique()
@@ -112,9 +127,15 @@ def report(table):
                   f'(middle half {err.quantile(.25):+.0f} to {err.quantile(.75):+.0f}); within 10 years for '
                   f'{(err.abs() <= 10).sum()} of {len(tested)}. Measuring to the waterline: median error '
                   f'{werr.median():+.0f} years.', '']
+        if 'Fixed error (years)' in tested:
+            fixed = tested['Fixed error (years)']
+            lines += [f'**With the fix** (wall + setback): median error {fixed.median():+.0f} years '
+                      f'(middle half {fixed.quantile(.25):+.0f} to {fixed.quantile(.75):+.0f}); within 10 years '
+                      f'for {(fixed.abs() <= 10).sum()} of {len(tested)}.', '']
     cols = ['Building', 'Actually lost', 'Map year', 'Cliff edge then (ft)', 'USGS rate (ft/yr)',
             'Predicted (cliff edge)', 'Error (years)', 'Waterline then (ft)', 'Predicted (waterline)',
-            'Waterline error (years)', 'Placed by', 'Note']
+            'Waterline error (years)', 'Wall past point (ft)', 'Predicted (wall + setback)',
+            'Fixed error (years)', 'Placed by', 'Note']
     shown = table[[c for c in cols if c in table]]
     lines += [shown.to_markdown(index=False), '', '## Sources', '']
     lines += [f'- {r["Building"]}: {r["What happened"]} ({r["Actually lost"]}). {r["Source"]}'

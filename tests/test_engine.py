@@ -31,9 +31,10 @@ def test_home_rate_falls_back_to_area_rate():
     assert erosion_rate_at({'Erosion rate (ft/yr)': 3.2}, {**s, 'erosion_factor': 1.5}) == pytest.approx(4.8)
 
 
-# Known results (Dec 1, 2026: per-home rates; Esplanade uses cliff-edge distances). If one changes, the math changed.
+# Known results (Dec 21, 2026: per-home rates; Esplanade uses cliff-edge distances with a 10 ft setback).
+# If one changes, the math changed.
 KNOWN_RESULTS = {
-    'Esplanade_inputs.xlsx':   {'Do nothing': 84_580_287, 'Rock revetment': 48_550_298, 'headline': 'Rock revetment'},
+    'Esplanade_inputs.xlsx':   {'Do nothing': 88_480_445, 'Rock revetment': 48_550_298, 'headline': 'Rock revetment'},
     'Beach_Blvd_inputs.xlsx':  {'Do nothing': 9_493_619, 'Managed retreat': 9_887_807, 'headline': 'Wait and monitor'},
     'Broad_Beach_inputs.xlsx': {'Do nothing': 218_559_504, 'Rock revetment': 116_927_644, 'headline': 'Rock revetment'},
 }

@@ -26,6 +26,10 @@ DEFAULTS = {
     'nourish_every': 7,       # years between refills at today's erosion speed (assumption)
     'discount_rate': 0.03,
     'erosion_factor': 1.0,
+    # A building on a bluff is condemned before the edge actually reaches it: Santa Barbara County
+    # red-tags at 5 ft, and Pacifica condemned 310 Esplanade at ~38 ft. Counting it lost when the
+    # edge is this close keeps loss dates from running late (see tools/backtest_sites.py).
+    'cliff_setback_ft': 10,
 }
 
 # Sea-level scenarios scale each area's measured erosion rate (assumptions)
@@ -98,8 +102,8 @@ def distance_and_start(home, s):
     counts from today (or from when the old wall fails, if that's later).
     Otherwise use the distance to the USGS 2016 shoreline, counted from erosion_starts."""
     cliff = home.get(CLIFF_COLUMN)
-    if pd.notna(cliff):
-        return cliff, max(s['erosion_starts'], BASE_YEAR)
+    if pd.notna(cliff):   # lost once the edge is within the setback, not when it touches the wall
+        return max(cliff - s.get('cliff_setback_ft', 0), 0), max(s['erosion_starts'], BASE_YEAR)
     return home['Distance (ft)'], s['erosion_starts']
 
 

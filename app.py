@@ -613,7 +613,7 @@ def own_area():
             placed = props.dropna(subset=['Lon', 'Lat']) if 'Lon' in props else props.iloc[0:0]
             regions = geo.nearby_regions(shorelines(), list(zip(placed['Lon'], placed['Lat']))) \
                 if len(placed) else shorelines()
-            props, _ = geo.fill_cliffs(props, regions, cliff_data(),
+            props, _ = geo.fill_cliffs(props, regions, cliff_data(), outlines=building_outlines(props),
                                        progress=lambda f, text: bar.progress(f, text=text))
             props, _ = geo.find_armoring(props, regions)
             st.session_state.own_props = props
@@ -687,7 +687,17 @@ def safely(load, default):
         return default
 
 
-def fill_market_values(found, street, town, step=lambda fraction, text: None):
+def building_outlines(homes, pad=0.0005):
+    """OpenStreetMap building outlines around these homes, or None if it's busy (they're optional)."""
+    import buildings
+    placed = homes.dropna(subset=['Lon', 'Lat']) if 'Lon' in homes else homes.iloc[0:0]
+    if placed.empty:
+        return None
+    return safely(lambda: buildings.footprints(placed['Lat'].min() - pad, placed['Lon'].min() - pad,
+                                               placed['Lat'].max() + pad, placed['Lon'].max() + pad), None)
+
+
+def fill_market_values(found, street, town, step=lambda fraction, text: None, outlines=None):
     """Fill blank values automatically, most accurate first:
     1. RentCast's per-home estimate (when a key is saved)
     2. houses: Zillow's low/middle/high typical values for the ZIP, placed by each home's size
@@ -730,9 +740,8 @@ def fill_market_values(found, street, town, step=lambda fraction, text: None):
         have_lots = 'Lot sqft' in found and found['Lot sqft'].notna().mean() > 0.5
         # building outlines are only worth the wait (OpenStreetMap can be slow) when lot sizes are missing
         if not have_lots and found.loc[blank, 'Square feet'].isna().any() and found['Lat'].notna().any():
-            pad = 0.0005
-            outlines = safely(lambda: buildings.footprints(found['Lat'].min() - pad, found['Lon'].min() - pad,
-                                                           found['Lat'].max() + pad, found['Lon'].max() + pad), None)
+            if outlines is None:
+                outlines = building_outlines(found)
             sizes = buildings.floor_area_sqft(found, outlines)
             found['Square feet'] = [s if pd.notna(s) else e for s, e in zip(found['Square feet'], sizes)]
         step(0.85, 'Step 4 of 4: getting typical values by ZIP code (Zillow)...')
@@ -868,13 +877,17 @@ def county_finder(street, town, county):
                 return
             found = pd.DataFrame(kept).sort_values('Name').reset_index(drop=True)
             found[engine.CLIFF_COLUMN] = float('nan')
-            found, on_cliffs = geo.fill_cliffs(found, regions, cliff_data(),
-                                               progress=lambda f, text: step(0.38 + 0.07 * f, f'Step 3 of 4: {text}...'))
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(1) as pool:   # building outlines download while lidar is checked
+                outlines = pool.submit(building_outlines, found)
+                found, on_cliffs = geo.fill_cliffs(found, regions, cliff_data(), outlines=outlines,
+                                                   progress=lambda f, text: step(0.38 + 0.07 * f, f'Step 3 of 4: {text}...'))
+                outlines = outlines.result()
             step(0.45, 'Step 3 of 4: looking for seawalls and revetments (Coastal Commission inventory)...')
             found, armored = geo.find_armoring(found, regions)
             value_note = ''
             if source != 'county':   # no values on these maps: fill them in automatically
-                found, value_note = fill_market_values(found, street, town, step)
+                found, value_note = fill_market_values(found, street, town, step, outlines)
             step(1.0, 'Done')
             st.session_state.own_pending = {**area_guesses(found, street, town), **armor_guess(found)}
             st.session_state.own_props = found

@@ -6,6 +6,7 @@ import geopandas as gpd
 import pandas as pd
 import requests
 from shapely.geometry import Point, box
+from shapely.ops import nearest_points
 
 OLD_YEARS = {'NorCal': 2002, 'CenCal': 1998, 'SoCal': 1998}   # older USGS survey year per region
 NEW_YEAR = 2016
@@ -212,7 +213,7 @@ def shift_inland(line, distance_m, inland_point):
 
 def to_paths(line):
     """Projected (Multi)LineString -> list of [[lon, lat], ...] paths for drawing."""
-    from shapely.geometry import LineString, MultiLineString
+    from shapely.geometry import LineString
     if line is None or line.is_empty:
         return []
     parts = list(line.geoms) if hasattr(line, 'geoms') else [line]
@@ -223,12 +224,36 @@ def to_paths(line):
     return [[list(c) for c in part.coords] for part in lonlat]
 
 
-def fill_cliffs(props, regions, cliff_data, progress=None):
+def wall_offset_ft(regions, lon, lat, outlines):
+    """How far a home's building reaches toward the water past its map point, in ft (0 if unknown).
+
+    Homes are placed at a parcel or address point, often mid-lot, but the cliff edge threatens the
+    building's ocean-facing wall first. outlines: building outlines (buildings.footprints)."""
+    if outlines is None or outlines.empty:
+        return 0.0
+    point = to_ca(lon, lat)
+    hits = outlines.sindex.query(point.buffer(15), predicate='intersects')
+    if len(hits) == 0:
+        return 0.0
+    near = outlines.geometry.iloc[hits]
+    shape = near.iloc[int(near.distance(point).argmin())]
+    region = min(regions, key=lambda r: point.distance(r[2]))
+    water = nearest_points(region[2], point)[0]
+    length = point.distance(water)
+    if length < 1:
+        return 0.0
+    ux, uy = (water.x - point.x) / length, (water.y - point.y) / length   # toward the water
+    reach = max((x - point.x) * ux + (y - point.y) * uy for x, y in shape.exterior.coords)
+    return max(reach, 0.0) * FT_PER_M
+
+
+def fill_cliffs(props, regions, cliff_data, progress=None, outlines=None):
     """Fill blank cliff-edge distances for homes on a bluff, and use the cliff's retreat rate.
 
     First choice: the bluff top found from lidar ground elevation (bluff.py), which is current and has
     no gaps. Backup: USGS's 1998-2002 cliff-edge map moved forward to today. The retreat rate is the
     one USGS measured for the nearest stretch of cliff. Beach homes (no cliff in front) are left as is.
+    With building outlines, the distance is from the building's ocean-facing wall, not the home's map point.
     Returns (props, number of homes filled)."""
     from concurrent.futures import ThreadPoolExecutor
     import bluff
@@ -260,17 +285,23 @@ def fill_cliffs(props, regions, cliff_data, progress=None):
             return found[0], cliffs.retreat_rate(cliff_data, lon, lat)
         return cliffs.cliff_at(cliff_data, lon, lat, shore)
 
-    filled = 0
+    results = []
     with ThreadPoolExecutor(8) as pool:
-        for n, (i, found) in enumerate(zip(todo, pool.map(one, todo))):
+        for n, found in enumerate(pool.map(one, todo)):
             if progress:
                 progress(n / max(len(todo), 1), f'checking home {n + 1} of {len(todo)} for a bluff (lidar elevation)')
-            if found:
-                distance, rate = found
-                props.loc[i, 'Distance to cliff edge (ft)'] = distance
-                if rate:
-                    props.loc[i, 'Erosion rate (ft/yr)'] = rate
-                filled += 1
+            results.append(found)
+    if hasattr(outlines, 'result'):   # still downloading alongside the elevation work: wait for it now
+        outlines = outlines.result()
+    filled = 0
+    for i, found in zip(todo, results):
+        if found:
+            distance, rate = found
+            offset = wall_offset_ft(regions, props.at[i, 'Lon'], props.at[i, 'Lat'], outlines)
+            props.loc[i, 'Distance to cliff edge (ft)'] = max(round(distance - offset, 1), 0.0)
+            if rate:
+                props.loc[i, 'Erosion rate (ft/yr)'] = rate
+            filled += 1
     return props, filled
 
 
