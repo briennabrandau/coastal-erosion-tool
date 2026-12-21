@@ -88,6 +88,8 @@ def backtest(site, cliff_data, regions):
     water_ft = home.distance(region[1]) * FT_PER_M   # the older (1998/2002) waterline
     row.update({'Map year': map_year, 'Cliff edge then (ft)': round(edge_ft),
                 'Waterline then (ft)': round(water_ft), 'USGS rate (ft/yr)': round(rate_ft, 2)})
+    if edge_ft >= water_ft:   # the same check the tool makes: a real cliff edge is between home and water
+        return {**row, 'Note': 'the nearest mapped cliff edge is farther than the water: a gap in the map'}
     if rate_ft <= 0:
         return {**row, 'Note': 'no measured retreat here'}
     by_edge = round(map_year + edge_ft / rate_ft)
