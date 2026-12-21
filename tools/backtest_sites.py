@@ -1,0 +1,136 @@
+"""Backtest on real losses: would the tool's method have predicted when these buildings were lost?
+
+For each building that was condemned, red-tagged or demolished because of cliff erosion, this pretends
+it is the year of the USGS cliff map (1998 or 2002), before the loss, and uses only what was known then:
+  - the distance from the building to the mapped cliff edge, and
+  - the long-term cliff retreat rate USGS measured there (1930s to 1998/2002).
+Predicted year lost = map year + distance / rate, the same arithmetic the tool uses. It also shows what
+measuring to the waterline instead would have predicted, with the same rate.
+
+Buildings are placed at their parcel's point on the California parcel map, the same as Find homes does.
+Needs internet (the parcel map). Run: python tools/backtest_sites.py   (writes results/backtest_sites.md)
+"""
+import os
+import sys
+
+import pandas as pd
+from shapely.ops import nearest_points
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import cliffs   # noqa: E402
+import geo      # noqa: E402
+import parcels  # noqa: E402
+
+FT_PER_M = 3.28084
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# number, street, city, county, year lost, what happened, source
+SITES = [
+    ('310', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2016,
+     'Apartment building evacuated as unsafe, later demolished',
+     'https://www.sfchronicle.com/bayarea/article/Perilous-cliffhangers-of-Pacifica-tell-a-6794785.php'),
+    ('320', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2016,
+     'Apartment building condemned with 310 and 330, later demolished',
+     'METHODS.md; City of Pacifica'),
+    ('330', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2016,
+     'Apartment building condemned with 310 and 320, later demolished',
+     'METHODS.md; City of Pacifica'),
+    ('6015', 'Highway 1', 'Bodega Bay', 'Sonoma', 2014,
+     'House demolished under an emergency permit (Gleason Beach)',
+     'https://permitsonoma.org/residentialdemolitionandroadclosureat6015and6033highway1bodegabay'),
+    ('6033', 'Highway 1', 'Bodega Bay', 'Sonoma', 2014,
+     'House demolished (Gleason Beach)',
+     'https://permitsonoma.org/residentialdemolitionandroadclosureat6015and6033highway1bodegabay'),
+    ('6741', 'Del Playa Dr', 'Isla Vista', 'Santa Barbara', 2004,
+     'County deemed the oceanside building unsafe; tenants evicted',
+     'https://dailynexus.com/2004-10-15/county-experts-face-off-at-dp-appeals-hearing/'),
+    ('6745', 'Del Playa Dr', 'Isla Vista', 'Santa Barbara', 2004,
+     'County deemed the oceanside building unsafe; tenants evicted',
+     'https://dailynexus.com/2004-10-15/county-experts-face-off-at-dp-appeals-hearing/'),
+    ('6757', 'Del Playa Dr', 'Isla Vista', 'Santa Barbara', 2004,
+     'County deemed the oceanside building unsafe; tenants evicted (later red-tagged again, 2017)',
+     'https://dailynexus.com/2004-10-15/county-experts-face-off-at-dp-appeals-hearing/'),
+    ('6653', 'Del Playa Dr', 'Isla Vista', 'Santa Barbara', 2017,
+     'Bluff collapse; four ocean-facing units red-tagged for demolition',
+     'https://dailynexus.com/?p=75245'),
+]
+
+
+def locate(number, street, city, county):
+    """The parcel point for an address on the statewide parcel map, else a geocoded point."""
+    try:
+        for home in parcels.homes_statewide(street, city, county) or []:
+            if home['Name'].split()[:1] == [number]:
+                return home['Lon'], home['Lat'], 'parcel map'
+    except Exception as e:
+        print(f'  parcel map failed for {number} {street}: {e}')
+    found = geo.geocode(f'{number} {street}, {city}, CA')
+    return (*found, 'address search') if found else (None, None, None)
+
+
+def backtest(site, cliff_data, regions):
+    number, street, city, county, lost, what, source = site
+    lon, lat, placed = locate(number, street, city, county)
+    row = {'Building': f'{number} {street}, {city}', 'Actually lost': lost, 'What happened': what,
+           'Placed by': placed, 'Source': source}
+    if lon is None:
+        return {**row, 'Note': 'could not find the address'}
+    home = geo.to_ca(lon, lat)
+    edge, edge_m = cliffs.nearest(cliff_data['edge'], home, cliffs.MAX_EDGE_M)
+    if edge is None:
+        return {**row, 'Note': 'no mapped cliff edge within 100 m'}
+    on_edge = nearest_points(edge.geometry, home)[0]
+    line, _ = cliffs.nearest(cliff_data['rate'], on_edge, 300)
+    rate_ft = max(-float(line['EPR']), 0.0) * FT_PER_M if line is not None else 0.0
+    map_year = int(edge['year'])
+    edge_ft = edge_m * FT_PER_M
+    region = min(regions, key=lambda r: home.distance(r[1]))
+    water_ft = home.distance(region[1]) * FT_PER_M   # the older (1998/2002) waterline
+    row.update({'Map year': map_year, 'Cliff edge then (ft)': round(edge_ft),
+                'Waterline then (ft)': round(water_ft), 'USGS rate (ft/yr)': round(rate_ft, 2)})
+    if rate_ft <= 0:
+        return {**row, 'Note': 'no measured retreat here'}
+    by_edge = round(map_year + edge_ft / rate_ft)
+    by_water = round(map_year + water_ft / rate_ft)
+    return {**row, 'Predicted (cliff edge)': by_edge, 'Error (years)': by_edge - lost,
+            'Predicted (waterline)': by_water, 'Waterline error (years)': by_water - lost}
+
+
+def report(table):
+    tested = table.dropna(subset=['Error (years)']) if 'Error (years)' in table else table.iloc[0:0]
+    lines = ['# Backtest on real losses', '',
+             'Pretend it is 1998 or 2002 (the year of the USGS cliff map), before each loss, and predict '
+             'when the cliff edge reaches the building from its distance and the historic retreat rate. '
+             'A positive error means the prediction was late. Made by `tools/backtest_sites.py`.', '']
+    if len(tested):
+        err, werr = tested['Error (years)'], tested['Waterline error (years)']
+        places = tested['Building'].str.split(', ').str[-1].nunique()
+        lines += [f'**{len(tested)} building{"s" * (len(tested) != 1)} in {places} '
+                  f'place{"s" * (places != 1)}.** Measuring to the cliff edge: median error {err.median():+.0f} years '
+                  f'(middle half {err.quantile(.25):+.0f} to {err.quantile(.75):+.0f}); within 10 years for '
+                  f'{(err.abs() <= 10).sum()} of {len(tested)}. Measuring to the waterline: median error '
+                  f'{werr.median():+.0f} years.', '']
+    cols = ['Building', 'Actually lost', 'Map year', 'Cliff edge then (ft)', 'USGS rate (ft/yr)',
+            'Predicted (cliff edge)', 'Error (years)', 'Waterline then (ft)', 'Predicted (waterline)',
+            'Waterline error (years)', 'Placed by', 'Note']
+    shown = table[[c for c in cols if c in table]]
+    lines += [shown.to_markdown(index=False), '', '## Sources', '']
+    lines += [f'- {r["Building"]}: {r["What happened"]} ({r["Actually lost"]}). {r["Source"]}'
+              for _, r in table.iterrows()]
+    return '\n'.join(lines) + '\n'
+
+
+if __name__ == '__main__':
+    cliff_data = cliffs.load(os.path.join(ROOT, 'cliffs'))
+    regions = geo.load_shorelines(os.path.join(ROOT, 'shorelines'))
+    rows = []
+    for site in SITES:
+        print('Testing', site[0], site[1], site[2])
+        rows.append(backtest(site, cliff_data, regions))
+    table = pd.DataFrame(rows)
+    os.makedirs(os.path.join(ROOT, 'results'), exist_ok=True)
+    table.to_csv(os.path.join(ROOT, 'results', 'backtest_sites.csv'), index=False)
+    text = report(table)
+    with open(os.path.join(ROOT, 'results', 'backtest_sites.md'), 'w') as f:
+        f.write(text)
+    print(text)
