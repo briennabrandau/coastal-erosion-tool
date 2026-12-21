@@ -12,7 +12,6 @@ import os
 
 import geopandas as gpd
 import pandas as pd
-from shapely.geometry import Point
 from shapely.ops import nearest_points
 
 CA_CRS = 'EPSG:3310'   # California Albers, meters
@@ -34,7 +33,8 @@ def load(folder):
 
 
 def to_ca(lon, lat):
-    return gpd.GeoSeries([Point(lon, lat)], crs=4326).to_crs(CA_CRS).iloc[0]
+    import geo
+    return geo.to_ca(lon, lat)
 
 
 def nearest(frame, point, max_m):

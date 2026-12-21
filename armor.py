@@ -7,7 +7,7 @@ armoring is expected to fail instead of today.
 """
 import geopandas as gpd
 import requests
-from shapely.geometry import LineString, Point, shape
+from shapely.geometry import LineString, shape
 from shapely.ops import nearest_points
 
 CA_CRS = 'EPSG:3310'
@@ -52,7 +52,8 @@ def protecting(armoring, regions, lon, lat):
     """The armoring between a home and the water, as a description, or None."""
     if armoring is None or armoring.empty:
         return None
-    home = gpd.GeoSeries([Point(lon, lat)], crs=4326).to_crs(CA_CRS).iloc[0]
+    from geo import to_ca
+    home = to_ca(lon, lat)
     new = min(regions, key=lambda r: home.distance(r[2]))[2]
     shore = nearest_points(new, home)[0]
     path = LineString([home, shore])

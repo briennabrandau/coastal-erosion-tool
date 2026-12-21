@@ -25,6 +25,7 @@ Helps a California coastal community decide whether to **wait, build a rock reve
 - **Spreadsheets** (`areas/`): the three test areas, plus a blank template for working in Python or Colab. `validate.py` checks one and explains any problems.
 - **Tests:** `python -m pytest tests`
 - **Backtest:** `python backtest.py`
+- **Staying awake:** Streamlit Community Cloud puts the app to sleep after about 12 hours without visitors. A GitHub Action (`keep_awake.yml`) opens it every 6 hours, clicking the wake-up button if needed, so visitors don't wait for it to start.
 
 ## How accurate is it? (backtest)
 

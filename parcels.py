@@ -18,11 +18,11 @@ PAGE = 1000   # the service returns at most 1,000 parcels per request
 MIN_HOME_VALUE = 10_000   # parcels assessed below this aren't homes (common areas, strips)
 
 
-def _get(service, params, tries=2):
+def _get(service, params, tries=2, timeout=45):
     """One request to a county or state map service, retried when it's slow or busy."""
     for attempt in range(tries):
         try:
-            r = requests.get(service, timeout=45, params=params)
+            r = requests.get(service, timeout=timeout, params=params)
             r.raise_for_status()
             return r
         except requests.RequestException:
@@ -30,13 +30,14 @@ def _get(service, params, tries=2):
                 raise
 
 
-def _query(where, service=SERVICE, fields=FIELDS):
+def _query(where, service=SERVICE, fields=FIELDS, tries=2, timeout=45):
     """Every parcel matching a filter, as a list of ArcGIS features (all pages)."""
     features, offset = [], 0
     while True:
-        r = _get(service, params={
+        r = _get(service, tries=tries, timeout=timeout, params={
             'where': where, 'outFields': ','.join(fields), 'returnGeometry': 'true',
-            'outSR': 4326, 'f': 'json', 'resultOffset': offset, 'resultRecordCount': PAGE})
+            'outSR': 4326, 'geometryPrecision': 6, 'f': 'json',   # 6 decimals is about 10 cm: plenty
+            'resultOffset': offset, 'resultRecordCount': PAGE})
         data = r.json()
         if 'error' in data:
             raise RuntimeError(data['error'].get('message', 'County map service error'))
@@ -118,12 +119,17 @@ def street_base(street):
     return ' '.join(words)
 
 
+_TO_CA = None
+
+
 def lot_sqft(rings):
     """Area of a parcel outline (lon/lat rings) in square feet."""
-    from pyproj import Transformer
+    global _TO_CA
     from shapely.ops import transform
-    to_ca = Transformer.from_crs(4326, 3310, always_xy=True).transform   # California Albers, meters
-    return transform(to_ca, Polygon(rings[0])).area * 10.7639
+    if _TO_CA is None:   # built once: making a new converter for every parcel was the slow part
+        from pyproj import Transformer
+        _TO_CA = Transformer.from_crs(4326, 3310, always_xy=True).transform   # California Albers, meters
+    return transform(_TO_CA, Polygon(rings[0])).area * 10.7639
 
 
 def _state_home(feature):
@@ -164,12 +170,24 @@ def homes_statewide(street, city, county=''):
     on_street = (f"(UPPER(SITE_ADDR) LIKE '% {base} %' OR UPPER(SITE_ADDR) LIKE '% {base}')")
     places = []
     if city:
-        places.append(f"UPPER(SITE_CITY) LIKE '{_quote(city.split(',')[0].strip())}%'")
+        town = _quote(city.split(',')[0].strip())
+        # Fast try first: an exact, capitalized city name without UPPER() lets the map server use
+        # its index instead of reading every parcel in California. If that finds nothing or fails
+        # (a name written differently), the slower, more forgiving search below still runs.
+        places.append(f"SITE_CITY = '{town}' AND (SITE_ADDR LIKE '% {base} %' OR SITE_ADDR LIKE '% {base}')")
+        places.append(f"UPPER(SITE_CITY) LIKE '{town}%' AND {on_street}")
     if county:
         name = _quote(county.upper().replace(' COUNTY', '').strip())
-        places.append(f"UPPER(COUNTYNAME) LIKE '{name}%'")
-    for place in places:
-        homes = [_state_home(f) for f in _query(f'{on_street} AND {place}', STATE_SERVICE, STATE_FIELDS)]
+        places.append(f"UPPER(COUNTYNAME) LIKE '{name}%' AND {on_street}")
+    for n, where in enumerate(places):
+        try:
+            fast = n == 0 and city   # the fast try gets one short attempt; it's optional
+            features = _query(where, STATE_SERVICE, STATE_FIELDS, *((1, 20) if fast else ()))
+        except Exception:
+            if fast:
+                continue
+            raise
+        homes = [_state_home(f) for f in features]
         homes = [h for h in homes if h and h['Name'] and on_this_street(h['Name'], street)]
         if homes:
             return homes

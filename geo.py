@@ -5,7 +5,7 @@ import time
 import geopandas as gpd
 import pandas as pd
 import requests
-from shapely.geometry import Point
+from shapely.geometry import Point, box
 
 OLD_YEARS = {'NorCal': 2002, 'CenCal': 1998, 'SoCal': 1998}   # older USGS survey year per region
 NEW_YEAR = 2016
@@ -68,14 +68,78 @@ def zip_of(address):
         return None
 
 
+_TO_CA = None
+
+
+def to_ca(lon, lat):
+    """(lon, lat) -> a point in California Albers meters. One shared converter: building a new one
+    for every home (as GeoSeries.to_crs does) was slower than the measuring itself."""
+    global _TO_CA
+    if _TO_CA is None:
+        from pyproj import Transformer
+        _TO_CA = Transformer.from_crs(4326, CA_CRS, always_xy=True)
+    return Point(*_TO_CA.transform(lon, lat))
+
+
+def _distances(point, region):
+    """Distance (m) from a point to a region's 2016 and old shorelines."""
+    return point.distance(region[2]), point.distance(region[1])
+
+
+def _result(region, dist_new, dist_old):
+    rate = (dist_old - dist_new) * FT_PER_M / (NEW_YEAR - region[3])
+    return round(dist_new * FT_PER_M), round(rate, 2)
+
+
 def measure(regions, lon, lat):
     """Distance (ft) to the 2016 shoreline and erosion rate (ft/yr) at one point."""
-    point = gpd.GeoSeries([Point(lon, lat)], crs=4326).to_crs(CA_CRS).iloc[0]
-    region, old, new, old_year = min(regions, key=lambda r: point.distance(r[2]))
-    dist_new = point.distance(new) * FT_PER_M
-    dist_old = point.distance(old) * FT_PER_M
-    rate = (dist_old - dist_new) / (NEW_YEAR - old_year)
-    return round(dist_new), round(rate, 2)
+    point = to_ca(lon, lat)
+    region = min(regions, key=lambda r: point.distance(r[2]))
+    return _result(region, *_distances(point, region))
+
+
+NEARBY_M = 5000   # measure against the shoreline within 5 km of the homes, not the whole state
+
+
+def nearby_regions(regions, lonlats):
+    """The shorelines cut down to the stretch within NEARBY_M of these points, in the same form as
+    regions. For homes within a few thousand feet of the water (every home the finder keeps), every
+    distance and nearest point comes out the same as with the full statewide lines, only much faster."""
+    points = [to_ca(lon, lat) for lon, lat in lonlats]
+    if not points:
+        return regions
+    xs, ys = [p.x for p in points], [p.y for p in points]
+    area = box(min(xs) - NEARBY_M, min(ys) - NEARBY_M, max(xs) + NEARBY_M, max(ys) + NEARBY_M)
+    near = [(r[0], r[1].intersection(area), r[2].intersection(area), r[3]) for r in regions]
+    near = [r for r in near if not r[1].is_empty and not r[2].is_empty]
+    return near or regions
+
+
+def measure_many(regions, lonlats):
+    """measure() for many points at once, much faster: the statewide shorelines are cut down to the
+    stretch near these homes first. A point whose nearest shoreline isn't inside that stretch is
+    measured against the full lines, so the answers are exactly the same as measure()."""
+    points = [to_ca(lon, lat) for lon, lat in lonlats]
+    if not points:
+        return []
+    xs, ys = [p.x for p in points], [p.y for p in points]
+    area = box(min(xs) - NEARBY_M, min(ys) - NEARBY_M, max(xs) + NEARBY_M, max(ys) + NEARBY_M)
+    nearby = [(r[0], r[1].intersection(area), r[2].intersection(area), r[3]) for r in regions]
+    results = []
+    for point, lonlat in zip(points, lonlats):
+        best = None
+        for full, near in zip(regions, nearby):
+            if near[2].is_empty or near[1].is_empty:
+                continue
+            dist_new, dist_old = _distances(point, near)
+            if best is None or dist_new < best[1]:
+                best = (full, dist_new, dist_old)
+        # inside the stretch, a distance under NEARBY_M is exact; anything else goes the slow way
+        if best is None or best[1] > NEARBY_M or best[2] > NEARBY_M:
+            results.append(measure(regions, *lonlat))
+        else:
+            results.append(_result(*best))
+    return results
 
 
 def auto_measure(props, city, regions, progress=None):

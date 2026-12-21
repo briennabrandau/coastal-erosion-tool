@@ -9,7 +9,7 @@ import json
 
 import geopandas as gpd
 import requests
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString
 from shapely.ops import nearest_points
 
 CA_CRS = 'EPSG:3310'
@@ -115,7 +115,8 @@ def area_grid(west, south, east, north):
 def profile_line(regions, lon, lat):
     """A straight line (California Albers) from the home to the nearest point on the 2016 shoreline,
     carried 20 m past it so the bottom of the cliff is included."""
-    home = gpd.GeoSeries([Point(lon, lat)], crs=4326).to_crs(CA_CRS).iloc[0]
+    from geo import to_ca
+    home = to_ca(lon, lat)
     new = min(regions, key=lambda r: home.distance(r[2]))[2]
     shore = nearest_points(new, home)[0]
     length = home.distance(shore)

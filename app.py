@@ -5,7 +5,6 @@
 Run it with:  streamlit run app.py
 """
 import base64
-import io
 import os
 import time
 
@@ -611,9 +610,12 @@ def own_area():
             props, _, not_found = geo.auto_measure(table, city, shorelines(),
                                                    progress=lambda f, text: bar.progress(f, text))
             bar.empty()
-            props, _ = geo.fill_cliffs(props, shorelines(), cliff_data(),
+            placed = props.dropna(subset=['Lon', 'Lat']) if 'Lon' in props else props.iloc[0:0]
+            regions = geo.nearby_regions(shorelines(), list(zip(placed['Lon'], placed['Lat']))) \
+                if len(placed) else shorelines()
+            props, _ = geo.fill_cliffs(props, regions, cliff_data(),
                                        progress=lambda f, text: bar.progress(f, text=text))
-            props, _ = geo.find_armoring(props, shorelines())
+            props, _ = geo.find_armoring(props, regions)
             st.session_state.own_props = props
             st.session_state.own_pending = {**area_guesses(props, street_name, town), **armor_guess(props)}
             st.session_state.measure_note = ("Couldn't find on the map: " + ', '.join(not_found)) if not_found else ''
@@ -819,7 +821,6 @@ def county_finder(street, town, county):
         if st.button('Find homes', disabled=not (street and (town or county)), key='county-go'):
             import buildings
             import geo
-            import parcels
             bar = st.progress(0.0, text='Starting...')
             log = st.session_state['finder_log'] = []   # (seconds, step) so slow steps can be spotted
             started = time.time()
@@ -831,14 +832,14 @@ def county_finder(street, town, county):
             if county.strip().lower().replace(' county', '') in ('', 'los angeles', 'la'):
                 try:   # Los Angeles County: values, sizes and units from county records
                     step(0.03, 'Step 1 of 4: searching Los Angeles County parcel records...')
-                    homes = parcels.homes_on_street(street, town)
+                    homes = county_parcels(street, town)
                 except Exception:
                     homes = []
             if not homes:
                 source = 'state'
                 try:   # any California county: addresses and locations from the statewide parcel map
                     step(0.06, 'Step 1 of 4: searching the California parcel map...')
-                    homes = parcels.homes_statewide(street, town, county)
+                    homes = state_parcels(street, town, county)
                 except Exception:
                     homes = []
             if not homes:
@@ -854,12 +855,11 @@ def county_finder(street, town, county):
                                "Check the spelling, or try the full name (e.g. Cliff Drive).")
                     return
             step(0.15, f'Step 2 of 4: measuring {len(homes)} homes against the USGS shoreline...')
-            regions = shorelines()
+            # the statewide shorelines cut down to this stretch: same answers, many times faster
+            regions = geo.nearby_regions(shorelines(), [(h['Lon'], h['Lat']) for h in homes])
             kept = []
-            for n, h in enumerate(homes):
-                if n % 10 == 0:
-                    step(0.15 + 0.2 * n / len(homes), f'Step 2 of 4: measuring home {n + 1} of {len(homes)}...')
-                distance, rate = geo.measure(regions, h['Lon'], h['Lat'])
+            measured = geo.measure_many(regions, [(h['Lon'], h['Lat']) for h in homes])
+            for h, (distance, rate) in zip(homes, measured):
                 if distance <= max_ft:
                     kept.append({**h, 'Distance (ft)': distance, engine.RATE_COLUMN: rate})
             if not kept:
@@ -1051,6 +1051,20 @@ def apply_rate_source(props, s):
     note = (f"Using USGS CoSMoS-COAST projections ({slr_cm / 100:g} m of sea-level rise by 2100): "
             f"erosion of about {s['erosion_rate']:.1f} ft/yr here (median).")
     return props, s, note
+
+
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False, max_entries=200)
+def county_parcels(street, town):
+    """Los Angeles County parcels on a street, remembered for a week so a repeat search is instant."""
+    import parcels
+    return parcels.homes_on_street(street, town)
+
+
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False, max_entries=200)
+def state_parcels(street, town, county):
+    """Statewide parcel-map results for a street, remembered for a week (a failed search isn't)."""
+    import parcels
+    return parcels.homes_statewide(street, town, county)
 
 
 MAX_BOX_DEG = 0.05   # about 5 km: bigger stretches are too much to ask OpenStreetMap for every time
