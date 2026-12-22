@@ -199,7 +199,9 @@ def summary(errors, label):
 if __name__ == '__main__':
     cliff_data = cliffs.load(os.path.join(ROOT, 'cliffs'))
     regions = geo.load_shorelines(os.path.join(ROOT, 'shorelines'))
-    regions_1998 = [(name, old, old, year) for name, old, new, year in regions]   # the 1998 waterline
+    # The profile runs exactly as in the tool: from the home toward the 2016 shoreline. (Toward the older
+    # waterline the beach was wider than the edge finder's "foot is near the water" check allows.)
+    regions_1998 = regions
     survey = Survey()
     rows = []
     for site in SITES:
