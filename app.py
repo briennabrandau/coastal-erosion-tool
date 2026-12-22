@@ -1286,12 +1286,16 @@ def tool():
         low, high = engine.saving_range(sens)
         range_text = (f"Saving from {result['best_action'].lower()} vs. waiting, across the what-if tests: "
                       f"<b>{signed(low)} to {signed(high)}</b> (below zero means waiting is cheaper).")
+        on_cliffs = engine.CLIFF_COLUMN in props and props[engine.CLIFF_COLUMN].notna().any()
+        cliff_note = ('<p class="small holds">Loss years are estimates: tested on 7 real cliff-top losses, '
+                      'they were typically off by about 10 years either way.</p>') if on_cliffs else ''
         with st.container(key='result'):
             html(f"""<div class="eyebrow">{name}</div><h2>{result['headline']}</h2>
             <p class="lead">{result['detail']}</p>
             <div class="stats"><div><b>{year_text(result['plan_by'])}</b><span>start planning by</span></div>
             <div><b>{year_text(result['first_loss'])}</b><span>first loss if waiting</span></div>{third}</div>
             <p class="small holds">{range_text}</p>
+{cliff_note}
             <p class="small holds">Same answer in {tests - flips} of {tests} what-if tests, each changing one
             assumption.</p>{close_call_note(result['totals'])}{already_note(props, s)}""")
             with st.expander('See the what-if tests'):

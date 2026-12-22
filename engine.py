@@ -26,10 +26,10 @@ DEFAULTS = {
     'nourish_every': 7,       # years between refills at today's erosion speed (assumption)
     'discount_rate': 0.03,
     'erosion_factor': 1.0,
-    # A building on a bluff is condemned before the edge actually reaches it: Santa Barbara County
-    # red-tags at 5 ft, and Pacifica condemned 310 Esplanade at ~38 ft. Counting it lost when the
-    # edge is this close keeps loss dates from running late (see tools/backtest_sites.py).
-    'cliff_setback_ft': 10,
+    # Count a bluff home lost this many ft before the edge reaches it. Off (0): tested against
+    # real losses with the 1998 lidar, a 10 ft setback made predictions earlier without making
+    # them more accurate (see METHODS.md, tools/lidar_backtest.py).
+    'cliff_setback_ft': 0,
 }
 
 # Sea-level scenarios scale each area's measured erosion rate (assumptions)
