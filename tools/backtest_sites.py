@@ -55,7 +55,32 @@ SITES = [
     ('6653', 'Del Playa Dr', 'Isla Vista', 'Santa Barbara', 2017,
      'Bluff collapse; four ocean-facing units red-tagged for demolition',
      'https://dailynexus.com/?p=75245'),
+    ('532', 'Esplanade Ave', 'Pacifica', 'San Mateo', 2015,
+     'January 2015 storms took ~20 ft of the backyard and forced the owners out; house yellow/red-tagged, '
+     'demolished Jan 2018',
+     'https://www.ktvu.com/news/pacifica-family-must-demolish-home-because-of-cliff-erosion'),
+    ('1112', 'Palmetto Ave', 'Pacifica', 'San Mateo', 2016,
+     'Bluff failed under the house in the January 2016 storms (emergency permit); by 2019 its basement and '
+     'patio overhung the edge and partly collapsed',
+     'https://documents.coastal.ca.gov/reports/2020/2/W7/W7-2-2020.pdf'),
+    ('268', 'Roundhouse Creek Rd', 'Trinidad', 'Humboldt', 1999,
+     'House relocated under an emergency permit, January 1999 (Big Lagoon)',
+     'https://documents.coastal.ca.gov/reports/2014/2/W15b-2-2014.pdf'),
+    ('176', 'Roundhouse Creek Rd', 'Trinidad', 'Humboldt', 1999,
+     'House relocated under an emergency permit, September 1999 (Big Lagoon)',
+     'https://documents.coastal.ca.gov/reports/2014/2/W15b-2-2014.pdf'),
+    ('294', 'Roundhouse Creek Rd', 'Trinidad', 'Humboldt', 2003,
+     'House relocated under an emergency permit, 2003 (Big Lagoon)',
+     'https://documents.coastal.ca.gov/reports/2014/2/W15b-2-2014.pdf'),
+    ('34301', 'Pacific Reefs Rd', 'Albion', 'Mendocino', 2023,
+     'About 22 ft of bluff failed out to the foundation (March 2023); emergency permit to move the house',
+     'https://mendocinocounty.gov/home/showpublisheddocument/60133/638283954133570000'),
 ]
+
+# Points taken from the source itself, used when the parcel map doesn't have the address
+KNOWN_POINTS = {
+    ('34301', 'Pacific Reefs Rd'): (-123.774499, 39.212630),   # the geotechnical report's vicinity map
+}
 
 
 # Highway addresses are written many ways on the parcel map
@@ -64,6 +89,8 @@ STREET_SPELLINGS = {'Highway 1': ['Highway 1', 'Hwy 1', 'State Highway 1', 'Coas
 
 def locate(number, street, city, county):
     """The parcel point for an address on the statewide parcel map, else a geocoded point."""
+    if (number, street) in KNOWN_POINTS:
+        return (*KNOWN_POINTS[(number, street)], 'source document')
     for spelling in STREET_SPELLINGS.get(street, [street]):
         try:
             for home in parcels.homes_statewide(spelling, city, county) or []:

@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - tools/lidar_backtest.py
+      - tools/backtest_sites.py
       - .github/workflows/lidar_backtest.yml
 
 permissions:

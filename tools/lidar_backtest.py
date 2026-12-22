@@ -194,8 +194,9 @@ def summary(errors, label):
     errors = errors.dropna()
     if errors.empty:
         return f'{label}: nothing could be tested.'
-    return (f'{label}: median {errors.median():+.0f} years, middle half {errors.quantile(.25):+.0f} '
-            f'to {errors.quantile(.75):+.0f}; within 10 years for {(errors.abs() <= 10).sum()} of {len(errors)}.')
+    return (f'{label}: median {errors.median():+.0f} years, typical miss {errors.abs().median():.0f} years '
+            f'either way, middle half {errors.quantile(.25):+.0f} to {errors.quantile(.75):+.0f}; '
+            f'within 10 years for {(errors.abs() <= 10).sum()} of {len(errors)}.')
 
 
 if __name__ == '__main__':
