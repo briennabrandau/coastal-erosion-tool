@@ -1,17 +1,17 @@
 Building,Actually lost,Placed by,Lon,Lat,Laser points nearby,Cliff edge 1998 (ft),Cliff height (ft),USGS rate (ft/yr),Wall past point (ft),Outlines found,Predicted (edge only),"Error, edge only",Predicted (with setback),"Error, with setback",Predicted (tool now),"Error, tool now",Note
-"310 Esplanade Ave, Pacifica",2016,parcel map,-122.493322,37.653761,138853,13.1,72.6,2.1,0.0,False,2004.0,-12.0,2004.0,-12.0,2004.0,-12.0,
-"320 Esplanade Ave, Pacifica",2010,parcel map,-122.493401,37.653288,138410,6.6,64.9,2.33,0.0,False,2001.0,-9.0,2001.0,-9.0,2001.0,-9.0,
-"330 Esplanade Ave, Pacifica",2010,parcel map,-122.493345,37.652872,137967,59.1,60.6,2.43,0.0,True,2022.0,12.0,2022.0,12.0,2022.0,12.0,
+"310 Esplanade Ave, Pacifica",2016,parcel map (saved),-122.493322,37.653761,138853,13.1,72.6,2.1,0.0,False,2004.0,-12.0,2004.0,-12.0,2004.0,-12.0,
+"320 Esplanade Ave, Pacifica",2010,parcel map (saved),-122.493401,37.653288,138410,6.6,64.9,2.33,0.0,False,2001.0,-9.0,2001.0,-9.0,2001.0,-9.0,
+"330 Esplanade Ave, Pacifica",2010,parcel map (saved),-122.493345,37.652872,137967,59.1,60.6,2.43,0.0,False,2022.0,12.0,2022.0,12.0,2022.0,12.0,
 "6015 Highway 1, Bodega Bay",2014,address search,-123.084052066823,38.386994622828,0,,,,,,,,,,,,outside the 1998 survey
 "6033 Highway 1, Bodega Bay",2014,address search,-123.084046199491,38.387256683031,0,,,,,,,,,,,,outside the 1998 survey
-"6741 Del Playa Dr, Isla Vista",2004,parcel map,-119.86433,34.409354,149777,0.0,55.1,0.75,0.0,False,1998.0,-6.0,1998.0,-6.0,1998.0,-6.0,
-"6745 Del Playa Dr, Isla Vista",2004,parcel map,-119.864495,34.409348,149403,13.1,56.2,0.75,0.0,False,2015.0,11.0,2015.0,11.0,2015.0,11.0,
-"6757 Del Playa Dr, Isla Vista",2004,parcel map,-119.864869,34.409334,148475,39.4,57.8,0.3,0.0,False,2129.0,125.0,2129.0,125.0,2129.0,125.0,
-"6653 Del Playa Dr, Isla Vista",2017,parcel map,-119.861005,34.409407,147635,6.6,60.0,0.43,0.0,False,2013.0,-4.0,2013.0,-4.0,2013.0,-4.0,
-"532 Esplanade Ave, Pacifica",2015,parcel map,-122.493419,37.648763,139537,0.0,80.2,2.2,0.0,False,1998.0,-17.0,1998.0,-17.0,1998.0,-17.0,
-"1112 Palmetto Ave, Pacifica",2016,parcel map,-122.493593,37.642791,123966,19.7,50.4,,,,,,,,,,"no USGS cliff retreat rate within 300 m (the tool would fall back to the shoreline rate, which uses the 2016 shoreline, so it can't be backtested)"
+"6741 Del Playa Dr, Isla Vista",2004,parcel map (saved),-119.86433,34.409354,149777,0.0,55.1,0.75,0.0,False,1998.0,-6.0,1998.0,-6.0,1998.0,-6.0,
+"6745 Del Playa Dr, Isla Vista",2004,parcel map (saved),-119.864495,34.409348,149403,13.1,56.2,0.75,0.0,False,2015.0,11.0,2015.0,11.0,2015.0,11.0,
+"6757 Del Playa Dr, Isla Vista",2004,parcel map (saved),-119.864869,34.409334,148475,39.4,57.8,0.3,0.0,False,2129.0,125.0,2129.0,125.0,2129.0,125.0,
+"6653 Del Playa Dr, Isla Vista",2017,parcel map (saved),-119.861005,34.409407,147635,6.6,60.0,0.43,0.0,False,2013.0,-4.0,2013.0,-4.0,2013.0,-4.0,
+"532 Esplanade Ave, Pacifica",2015,parcel map (saved),-122.493419,37.648763,139537,0.0,80.2,2.2,0.0,False,1998.0,-17.0,1998.0,-17.0,1998.0,-17.0,
+"1112 Palmetto Ave, Pacifica",2016,parcel map (saved),-122.493593,37.642791,123966,19.7,50.4,,,,,,,,,,"no USGS cliff retreat rate within 300 m (the tool would fall back to the shoreline rate, which uses the 2016 shoreline, so it can't be backtested)"
 "268 Roundhouse Creek Rd, Trinidad",1999,address search,-124.135840954956,41.153767184006,0,,,,,,,,,,,,outside the 1998 survey
-"176 Roundhouse Creek Rd, Trinidad",1999,parcel map,-124.135991,41.155366,0,,,,,,,,,,,,outside the 1998 survey
-"294 Roundhouse Creek Rd, Trinidad",2003,parcel map,-124.136417,41.153449,0,,,,,,,,,,,,outside the 1998 survey
+"176 Roundhouse Creek Rd, Trinidad",1999,parcel map (saved),-124.135991,41.155366,0,,,,,,,,,,,,outside the 1998 survey
+"294 Roundhouse Creek Rd, Trinidad",2003,parcel map (saved),-124.136417,41.153449,0,,,,,,,,,,,,outside the 1998 survey
 "34301 Pacific Reefs Rd, Albion",2023,source document,-123.774499,39.21263,0,,,,,,,,,,,,outside the 1998 survey
 "6 Alcatraz Ave, Half Moon Bay",2017,address search,-122.456868785646,37.491709379243,216772,,,,,,,,,,,,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
