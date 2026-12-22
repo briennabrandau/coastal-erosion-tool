@@ -122,10 +122,24 @@ class Survey:
             keep = (np.abs(x - cx) <= NEAR_M) & (np.abs(y - cy) <= NEAR_M)
             if keep.any():
                 out.append(np.column_stack([x[keep], y[keep], np.asarray(las.z)[keep]]))
-        return np.vstack(out) if out else np.empty((0, 3))
+        return clean(np.vstack(out)) if out else np.empty((0, 3))
 
 
-def heights_from(points):
+def clean(points):
+    """Drop stray laser returns (clouds, birds, sea spray, bad readings): anything outside a plausible
+    coastal height, or far above or below its neighbors. A 1998 survey has a few of these per flight."""
+    points = points[(points[:, 2] > -20) & (points[:, 2] < 200)]
+    if len(points) < 20:
+        return points
+    _, near = cKDTree(points[:, :2]).query(points[:, :2], k=9)
+    local = np.median(points[near[:, 1:], 2], axis=1)
+    return points[np.abs(points[:, 2] - local) < 15]
+
+
+PROFILES = []   # every profile walked, saved for checking by eye
+
+
+def heights_from(points, label=''):
     """A fetch function for bluff.cliff_from_elevation that reads heights from these laser points."""
     if len(points) == 0:
         return lambda lonlats: [None] * len(lonlats)
@@ -135,8 +149,9 @@ def heights_from(points):
     def fetch(lonlats):
         xs, ys = to_ca.transform([p[0] for p in lonlats], [p[1] for p in lonlats])
         out = []
-        for near in tree.query_ball_point(np.column_stack([xs, ys]), RADIUS_M):
+        for i, near in enumerate(tree.query_ball_point(np.column_stack([xs, ys]), RADIUS_M)):
             out.append(float(np.median(points[near, 2])) if near else None)
+            PROFILES.append({'Building': label, 'Step': i, 'Height (m)': out[-1], 'Points': len(near)})
         return out
     return fetch
 
@@ -149,7 +164,7 @@ def backtest(site, survey, cliff_data, regions_1998):
         return {**row, 'Note': 'could not find the address'}
     points = survey.points(lon, lat)
     row['Laser points nearby'] = len(points)
-    found = bluff.cliff_from_elevation(regions_1998, lon, lat, fetch=heights_from(points))
+    found = bluff.cliff_from_elevation(regions_1998, lon, lat, fetch=heights_from(points, row['Building']))
     if found is None:
         return {**row, 'Note': 'no sea cliff found in the 1998 lidar (gaps, or no cliff)'}
     edge_ft, height_ft = found
@@ -198,6 +213,7 @@ if __name__ == '__main__':
     table = pd.DataFrame(rows)
     os.makedirs(os.path.join(ROOT, 'results'), exist_ok=True)
     table.to_csv(os.path.join(ROOT, 'results', 'lidar_backtest.csv'), index=False)
+    pd.DataFrame(PROFILES).to_csv(os.path.join(ROOT, 'results', 'lidar_profiles.csv'), index=False)
     lines = ['# Backtest with the 1998 lidar', '',
              'Pretend it is April 1998. Each building\'s distance to the cliff top is found in the 1998 '
              'NASA/NOAA/USGS lidar survey with the tool\'s own edge finder, then the year lost is predicted '
