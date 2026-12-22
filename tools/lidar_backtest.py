@@ -228,8 +228,8 @@ if __name__ == '__main__':
              'NASA/NOAA/USGS lidar survey with the tool\'s own edge finder, then the year lost is predicted '
              'from the USGS historic retreat rate. Positive error = predicted late. '
              'Made by `tools/lidar_backtest.py`.', '']
-    for column, label in [('Error, edge only', 'Edge only'), ('Error, with setback', 'With the 10 ft setback'),
-                          ('Error, tool now', 'The tool now (setback + wall)')]:
+    for column, label in [('Error, edge only', 'Measured from the parcel point'),
+                          ('Error, tool now', 'The tool now (from the ocean-facing wall)')]:
         if column in table:
             lines += [f'- **{label}**: ' + summary(table[column], '').lstrip(': ')]
     lines += ['', table.drop(columns=['Lon', 'Lat'], errors='ignore').to_markdown(index=False)]

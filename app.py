@@ -1287,8 +1287,8 @@ def tool():
         range_text = (f"Saving from {result['best_action'].lower()} vs. waiting, across the what-if tests: "
                       f"<b>{signed(low)} to {signed(high)}</b> (below zero means waiting is cheaper).")
         on_cliffs = engine.CLIFF_COLUMN in props and props[engine.CLIFF_COLUMN].notna().any()
-        cliff_note = ('<p class="small holds">Loss years are estimates: tested on 7 real cliff-top losses, '
-                      'they were typically off by about 10 years either way.</p>') if on_cliffs else ''
+        cliff_note = ('<p class="small holds">Loss years are estimates: tested on 8 real cliff-top losses, '
+                      'they were typically off by about 12 years either way.</p>') if on_cliffs else ''
         with st.container(key='result'):
             html(f"""<div class="eyebrow">{name}</div><h2>{result['headline']}</h2>
             <p class="lead">{result['detail']}</p>
