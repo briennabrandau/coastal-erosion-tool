@@ -83,6 +83,18 @@ KNOWN_POINTS = {
 }
 
 
+def _saved_points():
+    """Parcel-map points found on earlier runs (tools/site_points.csv), so a slow parcel map can't
+    push a building onto a less accurate address-search point."""
+    path = os.path.join(ROOT, 'tools', 'site_points.csv')
+    if not os.path.exists(path):
+        return {}
+    table = pd.read_csv(path, dtype={'number': str})
+    return {(r.number, r.street): (r.lon, r.lat) for r in table.itertuples()}
+
+
+SAVED_POINTS = _saved_points()
+
 # Highway addresses are written many ways on the parcel map
 STREET_SPELLINGS = {'Highway 1': ['Highway 1', 'Hwy 1', 'State Highway 1', 'Coast Highway', 'Shoreline Highway']}
 
@@ -91,13 +103,17 @@ def locate(number, street, city, county):
     """The parcel point for an address on the statewide parcel map, else a geocoded point."""
     if (number, street) in KNOWN_POINTS:
         return (*KNOWN_POINTS[(number, street)], 'source document')
-    for spelling in STREET_SPELLINGS.get(street, [street]):
-        try:
-            for home in parcels.homes_statewide(spelling, city, county) or []:
-                if home['Name'].split()[:1] == [number]:
-                    return home['Lon'], home['Lat'], 'parcel map'
-        except Exception as e:
-            print(f'  parcel map failed for {number} {spelling}: {e}')
+    saved = SAVED_POINTS.get((number, street))
+    if saved:
+        return (*saved, 'parcel map (saved)')
+    for attempt in range(3):          # the parcel map is slow and sometimes times out: ask again
+        for spelling in STREET_SPELLINGS.get(street, [street]):
+            try:
+                for home in parcels.homes_statewide(spelling, city, county) or []:
+                    if home['Name'].split()[:1] == [number]:
+                        return home['Lon'], home['Lat'], 'parcel map'
+            except Exception as e:
+                print(f'  parcel map failed for {number} {spelling}: {e}')
     found = geo.geocode(f'{number} {street}, {city}, CA')
     return (*found, 'address search') if found else (None, None, None)
 

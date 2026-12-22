@@ -161,20 +161,24 @@ def heights_from(points, label=''):
 def backtest(site, survey, cliff_data, regions_1998):
     number, street, city, county, lost, what, source = site
     lon, lat, placed = locate(number, street, city, county)
-    row = {'Building': f'{number} {street}, {city}', 'Actually lost': lost, 'Placed by': placed}
+    row = {'Building': f'{number} {street}, {city}', 'Actually lost': lost, 'Placed by': placed,
+           'Lon': lon, 'Lat': lat}
     if lon is None:
         return {**row, 'Note': 'could not find the address'}
     points = survey.points(lon, lat)
     row['Laser points nearby'] = len(points)
     found = bluff.cliff_from_elevation(regions_1998, lon, lat, fetch=heights_from(points, row['Building']))
     if found is None:
-        return {**row, 'Note': 'no sea cliff found in the 1998 lidar (gaps, or no cliff)'}
+        note = ('outside the 1998 survey' if len(points) == 0
+                else 'no sea cliff found in the 1998 lidar (gaps, or no cliff)')
+        return {**row, 'Note': note}
     edge_ft, height_ft = found
     rate_ft = cliffs.retreat_rate(cliff_data, lon, lat) if hasattr(cliffs, 'retreat_rate') else None
     row.update({'Cliff edge 1998 (ft)': edge_ft, 'Cliff height (ft)': height_ft,
                 'USGS rate (ft/yr)': rate_ft})
     if not rate_ft:
-        return {**row, 'Note': 'no USGS retreat rate here'}
+        return {**row, 'Note': 'no USGS cliff retreat rate within 300 m (the tool would fall back to the '
+                               'shoreline rate, which uses the 2016 shoreline, so it can\'t be backtested)'}
     try:
         outlines = buildings.footprints(lat - 0.0005, lon - 0.0005, lat + 0.0005, lon + 0.0005)
     except Exception:
@@ -228,7 +232,7 @@ if __name__ == '__main__':
                           ('Error, tool now', 'The tool now (setback + wall)')]:
         if column in table:
             lines += [f'- **{label}**: ' + summary(table[column], '').lstrip(': ')]
-    lines += ['', table.to_markdown(index=False)]
+    lines += ['', table.drop(columns=['Lon', 'Lat'], errors='ignore').to_markdown(index=False)]
     with open(os.path.join(ROOT, 'results', 'lidar_backtest.md'), 'w') as f:
         f.write('\n'.join(lines) + '\n')
     print('\n'.join(lines))
