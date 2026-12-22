@@ -75,6 +75,10 @@ SITES = [
     ('34301', 'Pacific Reefs Rd', 'Albion', 'Mendocino', 2023,
      'About 22 ft of bluff failed out to the foundation (March 2023); emergency permit to move the house',
      'https://mendocinocounty.gov/home/showpublisheddocument/60133/638283954133570000'),
+    ('6', 'Alcatraz Ave', 'Half Moon Bay', 'San Mateo', 2017,
+     'State Parks ranger house on the Miramar bluff declared unsafe and uninhabitable from bluff erosion; '
+     'demolished 2017',
+     'https://ceqanet.lci.ca.gov/2017038497'),
 ]
 
 # Points taken from the source itself, used when the parcel map doesn't have the address
@@ -107,13 +111,17 @@ def locate(number, street, city, county):
     if saved:
         return (*saved, 'parcel map (saved)')
     for attempt in range(3):          # the parcel map is slow and sometimes times out: ask again
+        failed = False
         for spelling in STREET_SPELLINGS.get(street, [street]):
             try:
                 for home in parcels.homes_statewide(spelling, city, county) or []:
                     if home['Name'].split()[:1] == [number]:
                         return home['Lon'], home['Lat'], 'parcel map'
             except Exception as e:
+                failed = True
                 print(f'  parcel map failed for {number} {spelling}: {e}')
+        if not failed:                # it answered, and the address isn't there
+            break
     found = geo.geocode(f'{number} {street}, {city}, CA')
     return (*found, 'address search') if found else (None, None, None)
 
