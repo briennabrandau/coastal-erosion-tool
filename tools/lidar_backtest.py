@@ -49,7 +49,7 @@ def stac_items():
         if token:
             params['continuation-token'] = token
         xml = requests.get(BUCKET, params=params, timeout=60).text
-        names += re.findall(r'<Key>(.*?\.json)</Key>', xml)
+        names += re.findall(r'<Key>([^<]*\.json)</Key>', xml)
         found = re.search(r'<NextContinuationToken>(.*?)</NextContinuationToken>', xml)
         if not found:
             break
