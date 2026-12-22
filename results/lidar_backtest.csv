@@ -1,10 +1,10 @@
-Building,Actually lost,Placed by,Laser points nearby,Note
-"310 Esplanade Ave, Pacifica",2016,parcel map,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"320 Esplanade Ave, Pacifica",2010,parcel map,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"330 Esplanade Ave, Pacifica",2010,parcel map,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"6015 Highway 1, Bodega Bay",2014,address search,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"6033 Highway 1, Bodega Bay",2014,address search,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"6741 Del Playa Dr, Isla Vista",2004,parcel map,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"6745 Del Playa Dr, Isla Vista",2004,parcel map,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"6757 Del Playa Dr, Isla Vista",2004,parcel map,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
-"6653 Del Playa Dr, Isla Vista",2017,parcel map,0,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
+Building,Actually lost,Placed by,Laser points nearby,Cliff edge 1998 (ft),Cliff height (ft),USGS rate (ft/yr),Wall past point (ft),Outlines found,Predicted (edge only),"Error, edge only",Predicted (with setback),"Error, with setback",Predicted (tool now),"Error, tool now",Note
+"310 Esplanade Ave, Pacifica",2016,parcel map,138853,13.1,72.6,2.1,0.0,False,2004.0,-12.0,1999.0,-17.0,1999.0,-17.0,
+"320 Esplanade Ave, Pacifica",2010,parcel map,138410,6.6,64.9,2.33,0.0,False,2001.0,-9.0,1998.0,-12.0,1998.0,-12.0,
+"330 Esplanade Ave, Pacifica",2010,parcel map,137967,59.1,60.6,2.43,0.0,False,2022.0,12.0,2018.0,8.0,2018.0,8.0,
+"6015 Highway 1, Bodega Bay",2014,address search,0,,,,,,,,,,,,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
+"6033 Highway 1, Bodega Bay",2014,address search,0,,,,,,,,,,,,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
+"6741 Del Playa Dr, Isla Vista",2004,parcel map,149777,0.0,55.1,0.75,0.0,False,1998.0,-6.0,1998.0,-6.0,1998.0,-6.0,
+"6745 Del Playa Dr, Isla Vista",2004,parcel map,149403,13.1,56.2,0.75,0.0,False,2015.0,11.0,2002.0,-2.0,2002.0,-2.0,
+"6757 Del Playa Dr, Isla Vista",2004,parcel map,148475,39.4,57.8,0.3,0.0,False,2129.0,125.0,2096.0,92.0,2096.0,92.0,
+"6653 Del Playa Dr, Isla Vista",2017,parcel map,147635,6.6,60.0,0.43,0.0,False,2013.0,-4.0,1998.0,-19.0,1998.0,-19.0,
