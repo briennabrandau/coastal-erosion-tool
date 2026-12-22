@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 
 import numpy as np
 import pandas as pd
@@ -56,7 +57,11 @@ def stac_items():
         token = found.group(1)
     items = []
     for name in names:
-        item = requests.get(f'{BUCKET}/{name}', timeout=60).json()
+        try:
+            item = requests.get(f'{BUCKET}/{name}', timeout=60).json()
+        except Exception as e:
+            print('  could not read', name, e)
+            continue
         bbox = item.get('bbox') or _bbox_of(item.get('geometry'))
         if not bbox:
             if not items:
@@ -76,18 +81,15 @@ def _bbox_of(geometry):
     return [xy[:, 0].min(), xy[:, 1].min(), xy[:, 0].max(), xy[:, 1].max()] if xy is not None and len(xy) else None
 
 
-def minmax_items():
-    """Flight-line boxes from the survey's min/max table, when the catalog files have none."""
-    text = requests.get(f'{BUCKET}/{PREFIX}minmax_1998_SpringWC_m4.csv', timeout=60).text
-    print('min/max table starts:', text[:400])
-    return []
-
-
 class Survey:
     """The 1998 laser points, downloaded flight line by flight line as needed."""
 
     def __init__(self):
-        self.items = stac_items() or minmax_items()
+        for attempt in range(4):        # the bucket sometimes answers "slow down": wait and ask again
+            self.items = stac_items()
+            if self.items:
+                break
+            time.sleep(20 * (attempt + 1))
         self.folder = tempfile.mkdtemp()
         print(f'{len(self.items)} flight lines in the 1998 survey')
 
