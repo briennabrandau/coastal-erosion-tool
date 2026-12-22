@@ -1,0 +1,10 @@
+Building,Actually lost,Placed by,Laser points nearby,Cliff edge 1998 (ft),Cliff height (ft),USGS rate (ft/yr),Wall past point (ft),Outlines found,Predicted (edge only),"Error, edge only",Predicted (with setback),"Error, with setback",Predicted (tool now),"Error, tool now",Note
+"310 Esplanade Ave, Pacifica",2016,parcel map,159341,177.2,536.1,2.1,0.0,False,2082.0,66.0,2078.0,62.0,2078.0,62.0,
+"320 Esplanade Ave, Pacifica",2010,parcel map,159969,170.6,887.7,2.33,0.0,False,2071.0,61.0,2067.0,57.0,2067.0,57.0,
+"330 Esplanade Ave, Pacifica",2010,parcel map,160319,229.7,1063.8,2.43,0.0,False,2093.0,83.0,2088.0,78.0,2088.0,78.0,
+"6015 Highway 1, Bodega Bay",2014,address search,0,,,,,,,,,,,,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
+"6033 Highway 1, Bodega Bay",2014,address search,0,,,,,,,,,,,,"no sea cliff found in the 1998 lidar (gaps, or no cliff)"
+"6741 Del Playa Dr, Isla Vista",2004,parcel map,149824,0.0,55.4,0.75,0.0,False,1998.0,-6.0,1998.0,-6.0,1998.0,-6.0,
+"6745 Del Playa Dr, Isla Vista",2004,parcel map,149448,13.1,56.2,0.75,0.0,False,2015.0,11.0,2002.0,-2.0,2002.0,-2.0,
+"6757 Del Playa Dr, Isla Vista",2004,parcel map,148511,6.6,55.9,0.3,0.0,False,2020.0,16.0,1998.0,-6.0,1998.0,-6.0,
+"6653 Del Playa Dr, Isla Vista",2017,parcel map,147670,6.6,60.6,0.43,0.0,False,2013.0,-4.0,1998.0,-19.0,1998.0,-19.0,
