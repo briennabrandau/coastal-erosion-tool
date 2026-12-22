@@ -57,17 +57,37 @@ def stac_items():
     items = []
     for name in names:
         item = requests.get(f'{BUCKET}/{name}', timeout=60).json()
-        bbox = item['bbox']
+        bbox = item.get('bbox') or _bbox_of(item.get('geometry'))
+        if not bbox:
+            if not items:
+                print('No box in the first flight line; its keys:', list(item), json.dumps(item)[:1500])
+            continue
         west, south, east, north = (bbox[0], bbox[1], bbox[3], bbox[4]) if len(bbox) == 6 else bbox
         items.append((name.split('/')[-1].replace('.json', ''), west, south, east, north))
     return items
+
+
+def _bbox_of(geometry):
+    """The (west, south, east, north) of a GeoJSON geometry, or None."""
+    if not geometry or 'coordinates' not in geometry:
+        return None
+    flat = np.array(re.findall(r'-?\d+\.?\d*(?:e-?\d+)?', json.dumps(geometry['coordinates'])), float)
+    xy = flat.reshape(-1, 2) if geometry.get('type') else None
+    return [xy[:, 0].min(), xy[:, 1].min(), xy[:, 0].max(), xy[:, 1].max()] if xy is not None and len(xy) else None
+
+
+def minmax_items():
+    """Flight-line boxes from the survey's min/max table, when the catalog files have none."""
+    text = requests.get(f'{BUCKET}/{PREFIX}minmax_1998_SpringWC_m4.csv', timeout=60).text
+    print('min/max table starts:', text[:400])
+    return []
 
 
 class Survey:
     """The 1998 laser points, downloaded flight line by flight line as needed."""
 
     def __init__(self):
-        self.items = stac_items()
+        self.items = stac_items() or minmax_items()
         self.folder = tempfile.mkdtemp()
         print(f'{len(self.items)} flight lines in the 1998 survey')
 
