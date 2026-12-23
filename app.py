@@ -263,7 +263,7 @@ def save_to_link(area):
 
 
 # ---------- Demo ----------
-@st.dialog('Welcome to the tool')
+@st.dialog('Welcome to the tool', on_dismiss='rerun')   # closing it with X also loads the tool
 def demo_offer():
     st.write('Want a 30-second walkthrough? The demo uses **Broad Beach in Malibu**: 48 beachfront homes '
              'where the tool decides between waiting, a wall, and moving back.')
