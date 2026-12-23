@@ -1294,8 +1294,7 @@ def tool():
             <p class="lead">{result['detail']}</p>
             <div class="stats"><div><b>{year_text(result['plan_by'])}</b><span>start planning by</span></div>
             <div><b>{year_text(result['first_loss'])}</b><span>first loss if waiting</span></div>{third}</div>
-            <p class="small holds">{range_text}</p>
-{cliff_note}
+            <p class="small holds">{range_text}</p>{cliff_note}
             <p class="small holds">Same answer in {tests - flips} of {tests} what-if tests, each changing one
             assumption.</p>{close_call_note(result['totals'])}{already_note(props, s)}""")
             with st.expander('See the what-if tests'):
