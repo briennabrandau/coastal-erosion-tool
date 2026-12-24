@@ -282,8 +282,9 @@ def fill_cliffs(props, regions, cliff_data, progress=None, outlines=None):
         except Exception:
             found = None
         if found:
-            return found[0], cliffs.retreat_rate(cliff_data, lon, lat)
-        return cliffs.cliff_at(cliff_data, lon, lat, shore)
+            return found[0], cliffs.retreat_rate(cliff_data, lon, lat), found[1]
+        mapped = cliffs.cliff_at(cliff_data, lon, lat, shore)
+        return (*mapped, None) if mapped else None   # the USGS map gives no height
 
     results = []
     with ThreadPoolExecutor(8) as pool:
@@ -296,10 +297,12 @@ def fill_cliffs(props, regions, cliff_data, progress=None, outlines=None):
     filled = 0
     for i, found in zip(todo, results):
         if found:
-            distance, rate = found
+            distance, rate, height = found
             offset = wall_offset_ft(regions, props.at[i, 'Lon'], props.at[i, 'Lat'], outlines)
             props.loc[i, 'Distance to cliff edge (ft)'] = max(round(distance - offset, 1), 0.0)
+            props.loc[i, CLIFF_HEIGHT] = height
             if rate:
+                props.loc[i, SHORE_RATE] = props.at[i, 'Erosion rate (ft/yr)'] if 'Erosion rate (ft/yr)' in props else None
                 props.loc[i, 'Erosion rate (ft/yr)'] = rate
             filled += 1
     return props, filled
@@ -322,4 +325,25 @@ def find_armoring(props, regions):
         return props, 0
     for i, row in placed.iterrows():
         props.at[i, 'Armoring'] = armor.protecting(walls, regions, row['Lon'], row['Lat'])
-    return props, int(props['Armoring'].notna().sum())
+    return not_a_cliff(props), int(props['Armoring'].notna().sum())
+
+
+# Columns kept with each home but not shown in the table
+CLIFF_HEIGHT = 'Cliff height (ft)'     # from lidar; blank when the edge came from the USGS cliff map
+SHORE_RATE = 'Shoreline rate (ft/yr)'  # the shoreline erosion rate, before a cliff rate replaced it
+WALL_NOT_CLIFF_FT = 20   # a "cliff" this low with a mapped wall in front is the wall's own face
+
+
+def not_a_cliff(props):
+    """Undo cliff edges that are really a seawall or revetment. At a beach behind a rock revetment
+    (e.g. St. Malo, Oceanside) the lidar sees the wall's 4-6 m face as a small cliff. Real armored
+    bluffs (Pacifica's Esplanade, ~65 ft) are far taller, so they keep their cliff edge."""
+    if CLIFF_HEIGHT not in props or 'Armoring' not in props:
+        return props
+    wall_face = props['Armoring'].notna() & props[CLIFF_HEIGHT].notna() & (props[CLIFF_HEIGHT] < WALL_NOT_CLIFF_FT)
+    for i in props.index[wall_face]:
+        props.at[i, 'Distance to cliff edge (ft)'] = None
+        props.at[i, CLIFF_HEIGHT] = None
+        if SHORE_RATE in props and pd.notna(props.at[i, SHORE_RATE]):
+            props.at[i, 'Erosion rate (ft/yr)'] = props.at[i, SHORE_RATE]
+    return props

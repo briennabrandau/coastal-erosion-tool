@@ -285,7 +285,7 @@ def start_demo():
 NEW_TAB = '＋ New area'
 # Everything that describes one of your own areas; swapped in and out when you switch tabs
 OWN_KEYS = ['own_props', 'own_name', 'own_pending', 'own-length', 'own-street-ft', 'own-beach-ft', 'own-visits',
-            'own-starts', 'county-street', 'county-city', 'county-name', 'county-state', 'county-ft',
+            'own-starts', 'own-wall', 'county-street', 'county-city', 'county-name', 'county-state', 'county-ft',
             'county_note', 'value_note', 'finder_source', 'paste_note', 'typical-value', 'pasted-page',
             'measure_note']
 
@@ -482,13 +482,21 @@ def visits_guess(length_ft):
 
 
 WALL_LIFE = 20   # years an existing wall is assumed to keep holding (the tool's rebuild cycle for new walls)
+# How long an existing wall keeps holding, by its condition (years from now)
+WALL_CONDITIONS = {'Holding up (fails in about 20 years)': WALL_LIFE,
+                   'Aging, needs repair (fails in about 10 years)': 10,
+                   'Failing now (rocks falling, damaged)': 0}
+
+
+def set_wall_condition():
+    st.session_state['own-starts'] = engine.BASE_YEAR + WALL_CONDITIONS[st.session_state['own-wall']]
 
 
 def armor_guess(props):
     """If mapped armoring protects most of the homes, start erosion when it's expected to fail."""
     if 'Armoring' not in props or props['Armoring'].notna().sum() < max(1, len(props) / 2):
         return {}
-    return {'own-starts': engine.BASE_YEAR + WALL_LIFE}
+    return {'own-starts': engine.BASE_YEAR + WALL_LIFE, 'own-wall': next(iter(WALL_CONDITIONS))}
 
 
 def armor_message(props):
@@ -497,8 +505,7 @@ def armor_message(props):
         return ''
     example = props['Armoring'].dropna().iloc[0]
     held = (f" Erosion is set to start in {engine.BASE_YEAR + WALL_LIFE}, about {WALL_LIFE} years from now, when "
-            "that protection is assumed to fail; change “Year erosion reaches assets” if you know its age "
-            "or condition." if n >= max(1, len(props) / 2) else '')
+            "that protection is assumed to fail; set the wall's condition below if you know it." if n >= max(1, len(props) / 2) else '')
     return (f" {n} have a mapped seawall or revetment in front (Coastal Commission inventory), "
             f"e.g. {example}.{held}")
 
@@ -583,6 +590,13 @@ def own_area():
         st.session_state.setdefault('own-beach-ft', TYPICAL_BEACH_FT)
         st.session_state.setdefault('own-visits', visits_guess(st.session_state['own-length']))
         st.session_state.setdefault('own-starts', 2016)
+        if 'Armoring' in table and table['Armoring'].notna().sum() >= max(1, len(table) / 2):
+            st.session_state.setdefault('own-wall', next(iter(WALL_CONDITIONS)))
+            st.selectbox('Condition of the wall in front', list(WALL_CONDITIONS), key='own-wall',
+                         on_change=set_wall_condition,
+                         help='Sets the year erosion reaches the homes. A wall that is already failing (rocks '
+                              'falling, a permit to rebuild it) protects nothing for long; check local news and '
+                              'Coastal Commission permits.')
         c, d, e = st.columns(3)
         length = c.number_input('Length of coast (ft)', 50, MAX_LENGTH_FT, step=100, key='own-length',
                                 help='How long this stretch is along the shore. Walls are priced per foot, so this '
@@ -1289,6 +1303,10 @@ def tool():
         on_cliffs = engine.CLIFF_COLUMN in props and props[engine.CLIFF_COLUMN].notna().any()
         cliff_note = ('<p class="small holds">Loss years are estimates: tested on 8 real cliff-top losses, '
                       'they were typically off by about 12 years either way.</p>') if on_cliffs else ''
+        if 'Armoring' in props and props['Armoring'].notna().any():
+            cliff_note += ('<p class="small holds">⚠ This counts slow, long-term erosion only, not storm waves or '
+                           'flooding. Homes right behind a damaged or failing wall can be hit by storms long before '
+                           'erosion reaches them, so check the wall\'s condition before trusting a “wait”.</p>')
         with st.container(key='result'):
             html(f"""<div class="eyebrow">{name}</div><h2>{result['headline']}</h2>
             <p class="lead">{result['detail']}</p>

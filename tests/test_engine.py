@@ -301,3 +301,18 @@ def test_no_crash_or_nan_on_odd_inputs():
         assert all(math.isfinite(v) for v in r['totals']) and 'nan' not in r['detail'] and 'inf' not in r['detail']
         sens = engine.sensitivity(odd, {**s, **change})
         assert not sens['Gap'].str.contains('inf|nan').any()
+
+
+def test_revetment_face_is_not_a_cliff():
+    """A low 'cliff' with a mapped wall in front is the wall itself (St. Malo); a tall armored bluff stays."""
+    import geo
+    import pandas as pd
+    props = pd.DataFrame({'Armoring': ['Revetment (rock)', 'Revetment (rock)', None],
+                          'Distance to cliff edge (ft)': [55.4, 80.0, 40.0],
+                          'Cliff height (ft)': [15.0, 65.0, 12.0],
+                          'Erosion rate (ft/yr)': [0.4, 1.2, 0.9],
+                          'Shoreline rate (ft/yr)': [0.3, 0.5, 0.2]})
+    out = geo.not_a_cliff(props)
+    assert pd.isna(out.at[0, 'Distance to cliff edge (ft)']) and out.at[0, 'Erosion rate (ft/yr)'] == 0.3
+    assert out.at[1, 'Distance to cliff edge (ft)'] == 80.0     # tall armored bluff keeps its edge
+    assert out.at[2, 'Distance to cliff edge (ft)'] == 40.0     # no wall: a small bluff is still a bluff
